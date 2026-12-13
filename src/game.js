@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createCity, createMarkers } from './city.js';
-import { BLOCK, clamp, getMission, groundHeight, MODE_MISSIONS, VEHICLES, WORLDS } from './content.js';
+import { BLOCK, clamp, getMission, groundHeight, MODE_MISSIONS, supportsMode, VEHICLES, WORLDS } from './content.js';
+import { createExpressway } from './expressway.js';
+import { highwayLength, highwayPoint, highwayPosition } from './expressway-route.js';
 import { carReflections, enableSoftSunShadows } from './lighting.js';
 import { loadSurfaceMaps } from './surfaces.js';
 import { makeCar } from './car.js';
@@ -10,7 +12,7 @@ import { Simulation } from './simulation.js';
 const byId = id => document.getElementById(id);
 const ui = Object.fromEntries([
   'announcement', 'banner', 'camera', 'camera-label', 'exit-fullscreen', 'fullscreen', 'gear',
-  'health', 'health-label', 'map', 'mission', 'mission-description', 'mission-name', 'mission-picker', 'mission-status',
+  'health', 'health-label', 'map', 'map-credit', 'map-heading', 'mission', 'mission-description', 'mission-name', 'mission-picker', 'mission-status',
   'paused', 'progress', 'render-error', 'restart', 'resume', 'route-label', 'route-value',
   'rpm', 'scene', 'sound', 'sound-label', 'speed', 'start', 'target-arrow', 'target-distance', 'target-info',
   'time', 'timer-label', 'vehicle', 'view-pause', 'view-replay', 'viewport', 'world',
@@ -104,15 +106,30 @@ function drawMap(ctx, sim) {
     ctx.fillRect(sim.world.coastline, -700, 350, 1200);
   }
   ctx.strokeStyle = '#65796a';
-  ctx.lineWidth = 8;
   ctx.beginPath();
-  for (let x = -116; x <= sim.world.lastStreet; x += BLOCK) {
-    ctx.moveTo(x, -232);
-    ctx.lineTo(x, 116);
-  }
-  for (let z = -232; z <= 116; z += BLOCK) {
-    ctx.moveTo(-116, z);
-    ctx.lineTo(sim.world.lastStreet, z);
+  if (sim.world.expressway) {
+    const { distance } = highwayPosition(car.x, car.z);
+    ctx.lineWidth = 9.5;
+    for (const side of [-1, 1]) {
+      const start = Math.max(0, distance - 95);
+      const finish = Math.min(highwayLength, distance + 95);
+      const p = highwayPoint(start, side * 6.65);
+      ctx.moveTo(p.x, p.z);
+      for (let sample = start + 6; sample <= finish; sample += 6) {
+        const next = highwayPoint(sample, side * 6.65);
+        ctx.lineTo(next.x, next.z);
+      }
+    }
+  } else {
+    ctx.lineWidth = 8;
+    for (let x = -116; x <= sim.world.lastStreet; x += BLOCK) {
+      ctx.moveTo(x, -232);
+      ctx.lineTo(x, 116);
+    }
+    for (let z = -232; z <= 116; z += BLOCK) {
+      ctx.moveTo(-116, z);
+      ctx.lineTo(sim.world.lastStreet, z);
+    }
   }
   ctx.stroke();
 
@@ -307,15 +324,22 @@ function setup() {
   }
 
   function reset(mode = sim.mode, world = sim.worldId, vehicle = sim.vehicleId) {
+    if (!supportsMode(world, mode)) mode = 'drive';
     sim.reset(mode, selectedMissions[mode], world, vehicle);
     clearInput();
     player.reset();
     trafficModels.forEach(car => car.reset());
-    for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    for (const button of modeButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+      button.disabled = !supportsMode(world, button.dataset.mode);
+      button.title = button.disabled ? 'Parking is available in Downtown and Harborfront' : '';
+    }
     const { mission } = sim;
     elevation = groundHeight(sim.world, sim.car.x, sim.car.z);
     ui.world.value = world;
     ui.vehicle.value = vehicle;
+    ui.mapCredit.hidden = !sim.world.expressway;
+    setText(ui.mapHeading, sim.world.expressway ? 'ME-2' : 'N');
     const showPicker = mode !== 'free';
     ui.missionPicker.hidden = !showPicker;
     ui.missionName.classList.toggle('sr-only', showPicker);
@@ -410,7 +434,8 @@ function setup() {
     const world = ui.world.value;
     if (world === sim.worldId) return;
     city.destroy();
-    city = createCity(scene, WORLDS[world], surfaceMaps);
+    const district = WORLDS[world];
+    city = district.expressway ? createExpressway(scene, district, surfaceMaps) : createCity(scene, district, surfaceMaps);
     sim.solids = city.solids;
     reset(sim.mode, world);
   });
@@ -422,10 +447,14 @@ function setup() {
     reset(sim.mode, sim.worldId, vehicle);
     addDetailedVehicle(vehicle);
   });
-  ui.start.addEventListener('click', toggleDrive);
+  const focusDrivingView = () => ui.viewport.focus({ preventScroll: true });
+  ui.start.addEventListener('click', () => {
+    toggleDrive();
+    if (sim.state === 'running') focusDrivingView();
+  });
   ui.resume.addEventListener('click', () => {
     toggleDrive();
-    ui.viewPause.focus({ preventScroll: true });
+    focusDrivingView();
   });
   ui.viewPause.addEventListener('click', () => {
     toggleDrive();
@@ -433,7 +462,7 @@ function setup() {
   });
   ui.viewReplay.addEventListener('click', () => {
     toggleDrive();
-    ui.viewPause.focus({ preventScroll: true });
+    focusDrivingView();
   });
   ui.restart.addEventListener('click', () => {
     reset();
@@ -578,7 +607,8 @@ function setup() {
         const driver = sim.traffic[index];
         model.group.visible = driver.enabled && Math.hypot(car.x - driver.x, car.z - driver.z) < 125;
         if (!model.group.visible) return;
-        model.move(driver.x, driver.z, driver.angle, driver.speed, 0, driver.speed < driver.cruise - 3, running ? dt : 0);
+        const cruise = sim.world.expressway ? driver.highwayCruise : driver.cruise;
+        model.move(driver.x, driver.z, driver.angle, driver.speed, 0, driver.speed < cruise - 3, running ? dt : 0);
       });
       if (previousCheckpoint !== sim.checkpoint) {
         markers.show(sim.target(), sim.mission.bay);

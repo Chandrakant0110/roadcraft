@@ -421,7 +421,8 @@ export function createMarkers(scene) {
       parking.visible = Boolean(bay);
       if (checkpoint.visible) {
         checkpoint.position.set(target.x, 0, target.z);
-        checkpoint.rotation.y = target.axis === 'x' ? Math.PI / 2 : 0;
+        checkpoint.rotation.y = target.angle === undefined ? (target.axis === 'x' ? Math.PI / 2 : 0) : -target.angle;
+        checkpoint.scale.x = target.spread ? target.spread / 5.3 : 1;
       }
       if (bay) {
         parking.position.set(bay.x, 0, bay.z);

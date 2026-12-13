@@ -34,6 +34,7 @@
           <select id="world">
             <option value="downtown">Downtown</option>
             <option value="harbor">Harborfront</option>
+            <option value="samruddhi">Samruddhi ME-2</option>
           </select>
         </label>
         <label><span>Car</span>
@@ -48,7 +49,7 @@
 
     <div class="layout">
       <section class="drive" aria-label="Driving view">
-        <div id="viewport" class="viewport">
+        <div id="viewport" class="viewport" tabindex="-1">
           <div id="scene" class="scene" aria-hidden="true"></div>
 
           <div class="speed" aria-label="Speedometer">
@@ -60,8 +61,9 @@
           </div>
 
           <div class="map" aria-label="City minimap">
-            <span class="map-north" aria-hidden="true">N</span>
+            <span id="map-heading" class="map-north" aria-hidden="true">N</span>
             <canvas id="map" width="248" height="216" aria-hidden="true"></canvas>
+            <a id="map-credit" class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>© OpenStreetMap</a>
           </div>
 
           <div id="banner" class="banner" hidden></div>
@@ -150,6 +152,7 @@
       <summary>Asset credits</summary>
       <p>Surface scans from <a href="https://polyhaven.com/a/clean_asphalt">Poly Haven</a> under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
       <p>“Hot Hatchback”, “Sport Sedan”, and “Luxury SUV” by <a href="https://vinish.dev/free-3d-models/realistic-cars">vinish.dev</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, recolored, and rigged for Roadcraft.</p>
+      <p>Samruddhi route data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</p>
     </details>
     <p id="announcement" class="sr-only" role="status"></p>
   </main>

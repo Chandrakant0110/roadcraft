@@ -1,10 +1,18 @@
 import { clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, TOP_SPEED, VEHICLES, WORLDS } from './content.js';
+import { highwayLength, highwayPoint, highwayPosition, highwayShoulder, medianWidth } from './expressway-route.js';
 
 const colorCycle = [0xbc7354, 0x6e99ac, 0xdcc29b, 0xa1a99a, 0xab674b, 0x657f76, 0xd2c5a9, 0xb88c4e];
 const npc = VEHICLES.hatch;
 const turnRadius = 3.45;
 const turnStart = -6;
 const turnEnd = turnStart + turnRadius * Math.PI / 2;
+const highwayDrivers = [
+  [-10.25, 1, 174, 20], [-3.05, 1, 249, 18], [-6.65, 1, 68, 16],
+  [10.25, -1, 246, 23], [6.65, -1, 324, 19], [3.05, -1, 418, 22],
+  [-6.65, 1, 427, 21], [-10.25, 1, 576, 18], [6.65, -1, 680, 20],
+  [-3.05, 1, 804, 23], [10.25, -1, 923, 22], [-6.65, 1, 1070, 18],
+  [3.05, -1, 1231, 20], [-10.25, 1, 1392, 19],
+];
 
 const lanes = [
   ['z',  2.55, -1, -108,  9.4],
@@ -50,6 +58,18 @@ function blocked(x, z, angle, solids, bounds, car) {
     for (const item of solids) {
       if (Math.abs(px - item.x) < item.halfW + radius && Math.abs(pz - item.z) < item.halfD + radius) return 'Hit an obstacle';
     }
+  }
+  return '';
+}
+
+function expresswayObstacle(x, z, angle, car) {
+  const r = car.width * .46;
+  const offset = car.length / 2 - r;
+  for (const sign of [-1, 1]) {
+    const probe = highwayPosition(x + sign * offset * Math.sin(angle), z - sign * offset * Math.cos(angle));
+    if (probe.distance < 2.2 || probe.distance > highwayLength - 2.2) return 'End of the mapped segment';
+    if (Math.abs(probe.offset) - r < medianWidth) return 'Median barrier';
+    if (Math.abs(probe.offset) + r > highwayShoulder) return 'Guardrail contact';
   }
   return '';
 }
@@ -113,7 +133,13 @@ export class Simulation {
     this.rpm = 850;
     this.braking = false;
     Object.assign(this.car, this.mission.spawn, { speed: 0, steer: 0, acceleration: 0 });
-    for (const driver of this.traffic) {
+    for (const [index, driver] of this.traffic.entries()) {
+      if (this.world.expressway) {
+        const [lane, flow, progress, cruise] = highwayDrivers[index];
+        Object.assign(driver, { enabled: true, highwayLane: lane, flow, progress, highwayCruise: cruise, speed: cruise });
+        this.placeHighwayDriver(driver);
+        continue;
+      }
       const coast = Boolean(this.world.coastline);
       driver.harborTurn = coast && driver.axis === 'x' && driver.direction > 0;
       driver.enabled = !coast || driver.harborTurn || driver.axis === 'z' && driver.lane < this.world.bounds.right;
@@ -136,7 +162,37 @@ export class Simulation {
     return this.mission.gates?.[this.checkpoint] ?? this.mission.bay ?? null;
   }
 
+  placeHighwayDriver(driver) {
+    const { x, z, angle } = highwayPoint(driver.progress, driver.highwayLane);
+    Object.assign(driver, { x, z, angle: driver.flow > 0 ? angle : angle + Math.PI });
+  }
+
+  moveHighwayTraffic(dt) {
+    const player = highwayPosition(this.car.x, this.car.z);
+    for (const driver of this.traffic) {
+      let cruise = driver.highwayCruise;
+      const distance = (player.distance - driver.progress) * driver.flow;
+      if (Math.abs(player.offset - driver.highwayLane) < 1.92 && distance > -2 && distance < 32) {
+        cruise = Math.min(cruise, Math.max(0, (distance - 6) * 1.05));
+      }
+      for (const other of this.traffic) {
+        if (other === driver || other.highwayLane !== driver.highwayLane) continue;
+        const gap = (other.progress - driver.progress) * driver.flow;
+        if (gap > 0 && gap < 31) cruise = Math.min(cruise, Math.max(0, (gap - 7) * 1.1));
+      }
+      driver.speed = lerp(driver.speed, cruise, 1 - Math.exp(-dt * (cruise < driver.speed ? 4.8 : 1.9)));
+      driver.progress += driver.speed * dt * driver.flow;
+      if (driver.progress < 0) driver.progress += highwayLength;
+      if (driver.progress > highwayLength) driver.progress -= highwayLength;
+      this.placeHighwayDriver(driver);
+    }
+  }
+
   moveTraffic(dt) {
+    if (this.world.expressway) {
+      this.moveHighwayTraffic(dt);
+      return;
+    }
     for (const driver of this.traffic) {
       if (!driver.enabled) continue;
       let target = driver.cruise;
@@ -183,7 +239,7 @@ export class Simulation {
   }
 
   update(dt, input) {
-    if (this.state !== 'running') return;
+    if (this.state !== 'running' || dt <= 0) return;
     this.seconds += dt;
     if (this.mission.limit && this.seconds >= this.mission.limit) {
       this.seconds = this.mission.limit;
@@ -198,7 +254,7 @@ export class Simulation {
     const { car } = this;
     const spec = this.vehicle;
     const priorSpeed = car.speed;
-    const speedLimit = roadDistance(car.x, car.z) > ROAD ? 8 : TOP_SPEED;
+    const speedLimit = !this.world.expressway && roadDistance(car.x, car.z) > ROAD ? 8 : TOP_SPEED;
     const { accelerate, brake, hardBrake, left, right } = input;
     this.braking = hardBrake || brake && car.speed > .25 || accelerate && car.speed < -.25;
 
@@ -224,7 +280,8 @@ export class Simulation {
     const angle = car.angle + car.speed * Math.tan(car.steer) / spec.wheelbase * dt;
     const x = car.x + Math.sin(angle) * car.speed * dt;
     const z = car.z - Math.cos(angle) * car.speed * dt;
-    const obstacle = blocked(x, z, angle, this.solids, this.world.bounds, spec);
+    const obstacle = this.world.expressway ? expresswayObstacle(x, z, angle, spec)
+      : blocked(x, z, angle, this.solids, this.world.bounds, spec);
     const pose = { x, z, angle };
     const vehicle = this.traffic.find(driver => {
       if (!driver.enabled || !contact(pose, driver, spec)) return false;
@@ -249,10 +306,12 @@ export class Simulation {
 
     if (this.state !== 'running') return;
     if (this.mission.gates) {
-      const { x: gx, z: gz, axis, instruction } = this.target();
-      const longitudinal = axis === 'x' ? car.x - gx : car.z - gz;
-      const lateral = axis === 'x' ? car.z - gz : car.x - gx;
-      if (Math.abs(longitudinal) < 2 && Math.abs(lateral) < 6.15) {
+      const { x: gx, z: gz, axis, angle: heading, spread = 6.15, instruction } = this.target();
+      const dx = car.x - gx;
+      const dz = car.z - gz;
+      const longitudinal = heading !== undefined ? dx * Math.sin(heading) - dz * Math.cos(heading) : axis === 'x' ? dx : dz;
+      const lateral = heading !== undefined ? dx * Math.cos(heading) + dz * Math.sin(heading) : axis === 'x' ? dz : dx;
+      if (Math.abs(longitudinal) < 2 && Math.abs(lateral) < spread) {
         this.checkpoint++;
         if (this.checkpoint === this.mission.gates.length) this.complete('Route complete');
         else this.notify(instruction || 'Checkpoint cleared', 'success', 'checkpoint');

@@ -1,3 +1,5 @@
+import { highwayPoint } from './expressway-route.js';
+
 export const BLOCK = 58;
 export const ROAD = 6.8;
 export const TOP_SPEED = 24.7;
@@ -21,9 +23,17 @@ export const WORLDS = {
     sun: [.64, .41, -.65], sunColor: 0xffd4a4, haze: 0xd1dcdc,
     zenith: 0x487eaf, horizon: 0xe6dfce, fogNear: 84, fogFar: 258,
   },
+  samruddhi: {
+    expressway: true, start: highwayPoint(119, -6.65),
+    sun: [-.76, .48, -.36], sunColor: 0xffdfb1, haze: 0xd0d2bd,
+    zenith: 0x4c87b3, horizon: 0xe4ded0, fogNear: 125, fogFar: 320,
+  },
 };
 
 const gate = (x, z, axis = 'z', instruction = '') => ({ x, z, axis, instruction });
+const highwayGate = (distance, lane = -6.65, spread = 5.13, instruction = '') => ({
+  ...highwayPoint(distance, lane), spread, instruction,
+});
 const bay = (z, reverse = false) => ({ x: 5.08, z, width: 2.92, length: 8.8, reverse });
 const position = (x, z, angle = 0) => ({ x, z, angle });
 const deliveryGates = finishZ => [
@@ -47,9 +57,23 @@ const missions = {
     park: { name: 'Quayside parking', desc: 'Pull into the marked bay by the promenade and come to a full stop.', bay: bay(-39), spawn: position(2.55, -17) },
     reverse: { name: 'Reverse at the marina', desc: 'Reverse into the marked bay behind you. Hold still once you’re inside.', bay: bay(-82, true), spawn: position(5.08, -92) },
   },
+  samruddhi: {
+    checkpoint: { name: 'Expressway checkpoints', desc: 'Drive on the left carriageway and clear two gates on ME-2.', gates: [highwayGate(265), highwayGate(441)] },
+    delivery: { name: 'Lane change drill', desc: 'Follow the lane-specific gates. Check for passing traffic before you move over.', gates: [
+      highwayGate(231, -10.2, 1.5, 'Move to the lane nearest the median'),
+      highwayGate(368, -3.05, 1.5, 'Return to the middle lane'),
+      highwayGate(528, -6.65, 1.5),
+    ] },
+    sprint: { name: 'Expressway time trial', desc: 'Clear three gates before the clock runs out. Stay on the left carriageway.', limit: 26, gates: [
+      highwayGate(207), highwayGate(327), highwayGate(477),
+    ] },
+  },
 };
 
 export const MODE_MISSIONS = { drive: ['checkpoint', 'delivery', 'sprint'], park: ['park', 'reverse'], free: ['free'] };
+export function supportsMode(world, mode) {
+  return !WORLDS[world].expressway || mode !== 'park';
+}
 const modeInfo = {
   drive: { ready: 'Ready to drive', action: 'Start drive', route: 'Checkpoints' },
   park: { ready: 'Ready to park', action: 'Start parking', route: 'Parking bay' },
@@ -68,6 +92,7 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const roadDistance = (x, z) => Math.min(Math.abs(x - Math.round(x / BLOCK) * BLOCK), Math.abs(z - Math.round(z / BLOCK) * BLOCK));
 
 export function groundHeight(world, x, z) {
+  if (world.expressway) return 0;
   if (world.coastline && x > ROAD) return .205;
   return roadDistance(x, z) > ROAD ? .18 : 0;
 }
