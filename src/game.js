@@ -4,6 +4,7 @@ import { BLOCK, clamp, getMission, groundHeight, MODE_MISSIONS, VEHICLES, WORLDS
 import { carReflections, enableSoftSunShadows } from './lighting.js';
 import { loadSurfaceMaps } from './surfaces.js';
 import { makeCar } from './car.js';
+import { loadVehicleAsset, makeDetailedCar } from './vehicle-assets.js';
 import { Simulation } from './simulation.js';
 
 const byId = id => document.getElementById(id);
@@ -177,6 +178,7 @@ function setup() {
   const markers = createMarkers(scene);
   const reflections = carReflections(renderer, scene);
   let player = makeCar(scene, 'hatch', VEHICLES.hatch.color, reflections.texture);
+  let vehicleRequest = 0;
   const selectedMissions = { drive: 'checkpoint', park: 'park', free: 'free' };
   const audio = makeAudio();
   const map = ui.map.getContext('2d');
@@ -198,6 +200,24 @@ function setup() {
   const sim = new Simulation(city.solids, notify);
   const trafficModels = sim.traffic.map(driver => makeCar(scene, 'hatch', driver.color));
   ui.vehicle.replaceChildren(...Object.entries(VEHICLES).map(([id, spec]) => new Option(spec.name, id)));
+
+  function addDetailedVehicle(id) {
+    const request = ++vehicleRequest;
+    ui.scene.dataset.carModel = 'loading';
+    loadVehicleAsset(id).then(asset => {
+      if (request !== vehicleRequest) return;
+      const next = makeDetailedCar(scene, id, asset, reflections.texture);
+      player.destroy();
+      player = next;
+      ui.scene.dataset.carModel = id;
+      needsRender = true;
+    }).catch(error => {
+      if (request !== vehicleRequest) return;
+      ui.scene.dataset.carModel = 'fallback';
+      notify('Detailed car model unavailable');
+      console.warn(error);
+    });
+  }
 
   function notify(text, tone = '', cue) {
     ui.banner.textContent = text;
@@ -400,6 +420,7 @@ function setup() {
     player.destroy();
     player = makeCar(scene, vehicle, VEHICLES[vehicle].color, reflections.texture);
     reset(sim.mode, sim.worldId, vehicle);
+    addDetailedVehicle(vehicle);
   });
   ui.start.addEventListener('click', toggleDrive);
   ui.resume.addEventListener('click', () => {
@@ -581,6 +602,7 @@ function setup() {
 
   resize();
   reset('drive');
+  addDetailedVehicle('hatch');
   requestAnimationFrame(frame);
 }
 
