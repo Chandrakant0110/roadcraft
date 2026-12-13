@@ -28,7 +28,21 @@
   <main id="main" class="shell">
     <div class="page-title">
       <h1>City Circuit</h1>
-      <span class="district"><i aria-hidden="true"></i> Downtown district</span>
+      <div class="drive-setup" aria-label="Drive setup">
+        <label><span>World</span>
+          <select id="world">
+            <option value="downtown">Downtown</option>
+            <option value="harbor">Harborfront</option>
+          </select>
+        </label>
+        <label><span>Car</span>
+          <select id="vehicle">
+            <option value="hatch">Metro Hatch</option>
+            <option value="sedan">Apex Sedan</option>
+            <option value="suv">Ridge SUV</option>
+          </select>
+        </label>
+      </div>
     </div>
 
     <div class="layout">
@@ -39,6 +53,9 @@
           <div class="speed" aria-label="Speedometer">
             <div id="speed" class="speed-number">0</div>
             <div class="speed-details"><span>KM/H</span><span id="gear">N</span></div>
+            <div class="rpm" aria-label="Engine RPM">
+              <span>RPM</span><meter id="rpm" min="0" max="6500" low="2100" high="5400" optimum="3400" value="850" aria-label="Engine RPM"></meter>
+            </div>
           </div>
 
           <div class="map" aria-label="City minimap">
@@ -47,6 +64,7 @@
           </div>
 
           <div id="banner" class="banner" hidden></div>
+          <div id="target-info" class="target-info" aria-hidden="true" hidden><span id="target-arrow">↑</span><span id="target-distance"></span></div>
           <div id="paused" class="screen-message" hidden>
             <div>
               <p>Paused</p>
@@ -97,10 +115,14 @@
           </div>
           <div class="mission-card">
             <div id="mission-status" class="mission-state" aria-live="polite"><i aria-hidden="true"></i><span>Ready to drive</span></div>
-            <h3 id="mission-name">Checkpoint run</h3>
+            <h3 id="mission-name" class="sr-only">Checkpoint run</h3>
+            <label id="mission-picker" class="mission-picker">
+              <span class="sr-only">Mission</span>
+              <select id="mission"></select>
+            </label>
             <p id="mission-description">Clear both checkpoints and watch for cross traffic.</p>
             <div class="stats">
-              <div><span>TIME</span><strong id="time">00:00</strong></div>
+              <div><span id="timer-label">TIME</span><strong id="time">00:00</strong></div>
               <div><span id="health-label">CONDITION</span><strong id="health" class="health" aria-label="3 of 3 condition"><i></i><i></i><i></i></strong></div>
             </div>
             <div class="mission-actions">

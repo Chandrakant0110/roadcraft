@@ -1,22 +1,20 @@
 import * as THREE from 'three';
-import { BAY, BLOCK, CHECKPOINTS, clamp, createCity, createMarkers } from './city.js';
+import { createCity, createMarkers } from './city.js';
+import { BLOCK, clamp, getMission, groundHeight, MODE_MISSIONS, VEHICLES, WORLDS } from './content.js';
+import { carReflections } from './lighting.js';
 import { makeCar } from './car.js';
 import { Simulation } from './simulation.js';
 
 const byId = id => document.getElementById(id);
 const ui = Object.fromEntries([
   'announcement', 'banner', 'camera', 'camera-label', 'exit-fullscreen', 'fullscreen', 'gear',
-  'health', 'health-label', 'map', 'mission-description', 'mission-name', 'mission-status',
+  'health', 'health-label', 'map', 'mission', 'mission-description', 'mission-name', 'mission-picker', 'mission-status',
   'paused', 'progress', 'render-error', 'restart', 'resume', 'route-label', 'route-value',
-  'scene', 'sound', 'sound-label', 'speed', 'start', 'time', 'view-pause', 'view-replay', 'viewport',
+  'rpm', 'scene', 'sound', 'sound-label', 'speed', 'start', 'target-arrow', 'target-distance', 'target-info',
+  'time', 'timer-label', 'vehicle', 'view-pause', 'view-replay', 'viewport', 'world',
 ].map(id => [id.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), byId(id)]));
 const modeButtons = Array.from(document.querySelectorAll('[data-mode]'));
 const drivingButtons = Array.from(document.querySelectorAll('[data-input]'));
-const modes = {
-  drive: { name: 'Checkpoint run', ready: 'Ready to drive', action: 'Start drive', desc: 'Clear both checkpoints and watch for cross traffic.', route: 'Checkpoints' },
-  park: { name: 'Precision parking', ready: 'Ready to park', action: 'Start parking', desc: 'Pull into the marked bay. Straighten up and come to a full stop.', route: 'Parking bay' },
-  free: { name: 'Free roam', ready: 'Ready to explore', action: 'Start exploring', desc: 'Explore the district at your own pace. There’s no finish line.', route: 'Distance driven' },
-};
 const cameras = ['Chase view', 'Hood view', 'Overhead view'];
 const keyBindings = {
   ArrowUp: 'accelerate', KeyW: 'accelerate', ArrowDown: 'brake', KeyS: 'brake',
@@ -63,8 +61,8 @@ function makeAudio() {
       if (!context) return;
       const now = context.currentTime;
       const speed = Math.abs(sim.car.speed);
-      engine.frequency.setTargetAtTime(31 + speed * 2.74, now, .13);
-      harmonic.frequency.setTargetAtTime(63 + speed * 5.42, now, .13);
+      engine.frequency.setTargetAtTime(23 + sim.rpm / 68, now, .13);
+      harmonic.frequency.setTargetAtTime(45 + sim.rpm / 35, now, .13);
       volume.gain.setTargetAtTime(active && sim.state === 'running' ? .023 + speed * .001 : 0, now, .12);
     },
     cue(kind) {
@@ -99,16 +97,20 @@ function drawMap(ctx, sim) {
   ctx.save();
   ctx.translate(screenX - car.x * scale, screenY - car.z * scale);
   ctx.scale(scale, scale);
+  if (sim.world.coastline) {
+    ctx.fillStyle = '#355e69';
+    ctx.fillRect(sim.world.coastline, -700, 350, 1200);
+  }
   ctx.strokeStyle = '#65796a';
   ctx.lineWidth = 8;
   ctx.beginPath();
-  for (let x = -116; x <= 116; x += BLOCK) {
+  for (let x = -116; x <= sim.world.lastStreet; x += BLOCK) {
     ctx.moveTo(x, -232);
     ctx.lineTo(x, 116);
   }
   for (let z = -232; z <= 116; z += BLOCK) {
     ctx.moveTo(-116, z);
-    ctx.lineTo(116, z);
+    ctx.lineTo(sim.world.lastStreet, z);
   }
   ctx.stroke();
 
@@ -133,6 +135,7 @@ function drawMap(ctx, sim) {
 
   ctx.fillStyle = '#a8b4aa';
   for (const driver of sim.traffic) {
+    if (!driver.enabled) continue;
     ctx.fillRect(driver.x - 1.2, driver.z - 1.2, 2.4, 2.4);
   }
 
@@ -161,14 +164,16 @@ function setup() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.11;
+  renderer.toneMappingExposure = 1.02;
   ui.scene.append(gl);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(54, 1, .09, 225);
-  const city = createCity(scene);
+  const camera = new THREE.PerspectiveCamera(54, 1, .09, 330);
+  let city = createCity(scene, WORLDS.downtown);
   const markers = createMarkers(scene);
-  const player = makeCar(scene, 0x467664, true);
+  const reflections = carReflections(renderer, scene);
+  let player = makeCar(scene, 'hatch', VEHICLES.hatch.color, reflections.texture);
+  const selectedMissions = { drive: 'checkpoint', park: 'park', free: 'free' };
   const audio = makeAudio();
   const map = ui.map.getContext('2d');
   const keys = new Set();
@@ -186,8 +191,10 @@ function setup() {
   let previousCheckpoint = -1;
   let stopFrames = false;
   let needsRender = true;
+  let elevation = 0;
   const sim = new Simulation(city.solids, notify);
-  const trafficModels = sim.traffic.map(driver => makeCar(scene, driver.color));
+  const trafficModels = sim.traffic.map(driver => makeCar(scene, 'hatch', driver.color));
+  ui.vehicle.replaceChildren(...Object.entries(VEHICLES).map(([id, spec]) => new Option(spec.name, id)));
 
   function notify(text, tone = '', cue) {
     ui.banner.textContent = text;
@@ -213,12 +220,13 @@ function setup() {
   }
 
   function updateHud() {
-    const { mode, state } = sim;
-    const mission = modes[mode];
-    const time = Math.floor(sim.seconds);
+    const { mode, state, mission } = sim;
+    const time = mission.limit ? Math.max(0, Math.ceil(mission.limit - sim.seconds)) : Math.floor(sim.seconds);
     const minutes = Math.floor(time / 60).toString().padStart(2, '0');
     const seconds = (time % 60).toString().padStart(2, '0');
     setText(ui.time, minutes + ':' + seconds);
+    ui.time.closest('.stats').classList.toggle('time-low', Boolean(mission.limit && time <= 5));
+    ui.rpm.value = Math.round(sim.rpm / 50) * 50;
     setText(ui.speed, String(Math.round(Math.abs(sim.car.speed) * 3.6)));
     setText(ui.gear, sim.gear);
 
@@ -247,14 +255,24 @@ function setup() {
 
     if (mode === 'drive') {
       ui.progress.value = sim.checkpoint;
-      setText(ui.routeValue, sim.checkpoint + ' / ' + CHECKPOINTS.length);
+      setText(ui.routeValue, sim.checkpoint + ' / ' + mission.gates.length);
     } else if (mode === 'park') {
       ui.progress.value = clamp(sim.parkingTime / 1.25, 0, 1);
       if (state === 'complete') setText(ui.routeValue, 'Parked');
       else if (sim.inBay) setText(ui.routeValue, 'Hold still');
-      else setText(ui.routeValue, Math.round(Math.hypot(sim.car.x - BAY.x, sim.car.z - BAY.z)) + ' m away');
+      else setText(ui.routeValue, Math.round(Math.hypot(sim.car.x - mission.bay.x, sim.car.z - mission.bay.z)) + ' m away');
     } else {
       setText(ui.routeValue, Math.floor(sim.meters) + ' m');
+    }
+
+    const target = sim.target();
+    const showTarget = target && (state === 'ready' || state === 'running');
+    ui.targetInfo.hidden = !showTarget;
+    if (showTarget) {
+      const dx = target.x - sim.car.x;
+      const dz = target.z - sim.car.z;
+      ui.targetArrow.style.transform = 'rotate(' + (Math.atan2(dx, -dz) - sim.car.angle) + 'rad)';
+      setText(ui.targetDistance, Math.round(Math.hypot(dx, dz)) + ' m');
     }
   }
 
@@ -265,15 +283,30 @@ function setup() {
     for (const action of Object.keys(input)) input[action] = false;
   }
 
-  function reset(mode = sim.mode) {
-    sim.reset(mode);
+  function reset(mode = sim.mode, world = sim.worldId, vehicle = sim.vehicleId) {
+    sim.reset(mode, selectedMissions[mode], world, vehicle);
     clearInput();
     player.reset();
     trafficModels.forEach(car => car.reset());
     for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-    setText(ui.missionName, modes[mode].name);
-    setText(ui.missionDescription, modes[mode].desc);
-    setText(ui.routeLabel, modes[mode].route);
+    const { mission } = sim;
+    elevation = groundHeight(sim.world, sim.car.x, sim.car.z);
+    ui.world.value = world;
+    ui.vehicle.value = vehicle;
+    const showPicker = mode !== 'free';
+    ui.missionPicker.hidden = !showPicker;
+    ui.missionName.classList.toggle('sr-only', showPicker);
+    if (showPicker) {
+      ui.mission.replaceChildren(...MODE_MISSIONS[mode].map(id => {
+        const option = new Option(getMission(sim.worldId, mode, id).name, id);
+        option.selected = id === sim.missionId;
+        return option;
+      }));
+    }
+    setText(ui.missionName, mission.name);
+    setText(ui.missionDescription, mission.desc);
+    setText(ui.routeLabel, mission.route);
+    setText(ui.timerLabel, mission.limit ? 'TIME LEFT' : 'TIME');
     setText(ui.healthLabel, mode === 'free' ? 'TRAFFIC' : 'CONDITION');
     ui.health.replaceChildren();
     if (mode === 'free') {
@@ -287,10 +320,11 @@ function setup() {
     }
     ui.progress.hidden = mode === 'free';
     ui.progress.parentElement.classList.toggle('unmetered', mode === 'free');
-    ui.progress.max = mode === 'drive' ? CHECKPOINTS.length : 1;
+    ui.progress.max = mission.gates?.length ?? 1;
     ui.banner.hidden = true;
     ui.announcement.textContent = '';
     previousCheckpoint = -1;
+    reflections.invalidate();
     wasState = '';
     snap = true;
     needsRender = true;
@@ -345,6 +379,25 @@ function setup() {
   for (const button of modeButtons) button.addEventListener('click', () => {
     if (sim.mode !== button.dataset.mode) reset(button.dataset.mode);
   });
+  ui.mission.addEventListener('change', () => {
+    selectedMissions[sim.mode] = ui.mission.value;
+    reset();
+  });
+  ui.world.addEventListener('change', () => {
+    const world = ui.world.value;
+    if (world === sim.worldId) return;
+    city.destroy();
+    city = createCity(scene, WORLDS[world]);
+    sim.solids = city.solids;
+    reset(sim.mode, world);
+  });
+  ui.vehicle.addEventListener('change', () => {
+    const vehicle = ui.vehicle.value;
+    if (vehicle === sim.vehicleId) return;
+    player.destroy();
+    player = makeCar(scene, vehicle, VEHICLES[vehicle].color, reflections.texture);
+    reset(sim.mode, sim.worldId, vehicle);
+  });
   ui.start.addEventListener('click', toggleDrive);
   ui.resume.addEventListener('click', () => {
     toggleDrive();
@@ -381,6 +434,8 @@ function setup() {
 
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const selecting = event.target instanceof HTMLSelectElement;
+    if (selecting && (event.code.startsWith('Arrow') || event.code === 'Space')) return;
     const action = keyBindings[event.code];
     if (action) {
       if (event.code === 'Space' && event.target instanceof HTMLButtonElement
@@ -390,7 +445,7 @@ function setup() {
       if ((action === 'accelerate' || action === 'brake') && sim.state === 'ready') sim.play();
       return;
     }
-    if (event.repeat) return;
+    if (event.repeat || selecting) return;
     if (event.code === 'KeyC') cycleCamera();
     if (event.code === 'KeyR') reset();
     if (event.code === 'Escape') {
@@ -444,6 +499,7 @@ function setup() {
     ui.renderError.hidden = true;
     ui.start.disabled = false;
     ui.camera.disabled = false;
+    reflections.invalidate();
     stopFrames = false;
     needsRender = true;
     previousFrame = performance.now();
@@ -457,11 +513,13 @@ function setup() {
     if (view === 0) {
       const narrow = camera.aspect < 1.14;
       const back = narrow ? 7.6 : 6.95;
-      position.set(car.x - forwardX * back, narrow ? 3.65 : 3.53, car.z - forwardZ * back);
+      const height = (narrow ? 3.65 : 3.53) + (sim.vehicle.height - 1.52) * .55 + elevation;
+      position.set(car.x - forwardX * back, height, car.z - forwardZ * back);
       lookingAt.set(car.x + forwardX * 6.7, 1.03, car.z + forwardZ * 6.7);
     } else if (view === 1) {
-      position.set(car.x + forwardX * 1.35, 1.45, car.z + forwardZ * 1.35);
-      lookingAt.set(car.x + forwardX * 12, 1.38, car.z + forwardZ * 12);
+      const height = sim.vehicle.height - .07 + elevation;
+      position.set(car.x + forwardX * 1.35, height, car.z + forwardZ * 1.35);
+      lookingAt.set(car.x + forwardX * 12, height - .07, car.z + forwardZ * 12);
     } else {
       position.set(car.x - forwardX * 8, 19, car.z - forwardZ * 8);
       lookingAt.set(car.x + forwardX * 3.5, 0, car.z + forwardZ * 3.5);
@@ -489,18 +547,22 @@ function setup() {
 
     if (running || needsRender) {
       const { car } = sim;
-      player.move(car.x, car.z, car.angle, car.speed, car.steer, sim.braking, running ? dt : 0);
+      const surface = groundHeight(sim.world, car.x, car.z);
+      elevation = THREE.MathUtils.lerp(elevation, surface, 1 - Math.exp(-dt * 10));
+      player.move(car.x, car.z, car.angle, car.speed, car.steer, sim.braking, running ? dt : 0, car.acceleration, elevation);
       trafficModels.forEach((model, index) => {
         const driver = sim.traffic[index];
-        model.group.visible = Math.hypot(car.x - driver.x, car.z - driver.z) < 125;
+        model.group.visible = driver.enabled && Math.hypot(car.x - driver.x, car.z - driver.z) < 125;
+        if (!model.group.visible) return;
         model.move(driver.x, driver.z, driver.angle, driver.speed, 0, driver.speed < driver.cruise - 3, running ? dt : 0);
       });
       if (previousCheckpoint !== sim.checkpoint) {
-        markers.show(sim.mode, sim.checkpoint);
+        markers.show(sim.target(), sim.mission.bay);
         previousCheckpoint = sim.checkpoint;
       }
-      city.relocateLight(car.x, car.z);
+      city.update(car.x, car.z, sim.seconds);
       updateCamera(dt);
+      reflections.update(car.x, car.z, player.group, markers.group);
       renderer.render(scene, camera);
       needsRender = false;
     }

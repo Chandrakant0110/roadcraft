@@ -1,20 +1,17 @@
 import * as THREE from 'three';
 
-export const BLOCK = 58;
-export const ROAD = 6.8;
-export const BOUNDS = { left: -122, right: 122, top: -238, bottom: 122 };
-export const CHECKPOINTS = Object.freeze([{ x: 0, z: -58 }, { x: 0, z: -148 }]);
-export const BAY = Object.freeze({ x: 5.08, z: -36, width: 2.74, length: 8.8 });
-export const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-export const lerp = (a, b, t) => a + (b - a) * t;
-export const roadDistance = (x, z) => Math.min(Math.abs(x - Math.round(x / BLOCK) * BLOCK), Math.abs(z - Math.round(z / BLOCK) * BLOCK));
+import { BLOCK, ROAD } from './content.js';
+import { outdoorLight } from './lighting.js';
 
 const geometries = {
   box: new THREE.BoxGeometry(1, 1, 1),
   pole: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
-  leaf: new THREE.IcosahedronGeometry(0.65, 1),
+  leaf: new THREE.IcosahedronGeometry(0.65, 2),
 };
-const surfaces = new THREE.MeshLambertMaterial();
+const surfaces = {
+  basic: new THREE.MeshStandardMaterial({ roughness: .89 }),
+  glass: new THREE.MeshStandardMaterial({ roughness: .19, metalness: .50, envMapIntensity: 1.25 }),
+};
 const buildingColors = [0xd0b695, 0xcaa487, 0xe1cbb0, 0xb3b5a3, 0xe2d4b7, 0xaabfbe, 0xc29a7d];
 const awningColors = [0xae6c4c, 0x567f69, 0xb99752, 0x5c828a];
 
@@ -31,14 +28,14 @@ function batchGeometry(scene) {
   const color = new THREE.Color();
 
   return {
-    put(x, y, z, width, height, depth, tint, shape = 'box', shadow = false, angle = 0) {
-      const key = shape + (shadow ? '-shadow' : '');
-      if (!batches.has(key)) batches.set(key, { shape, shadow, parts: [] });
+    put(x, y, z, width, height, depth, tint, shape = 'box', shadow = false, angle = 0, surface = 'basic') {
+      const key = shape + (shadow ? '-shadow' : '') + surface;
+      if (!batches.has(key)) batches.set(key, { shape, shadow, surface, parts: [] });
       batches.get(key).parts.push([x, y, z, width, height, depth, tint, angle]);
     },
     finish() {
-      for (const { shape, shadow, parts } of batches.values()) {
-        const mesh = new THREE.InstancedMesh(geometries[shape], surfaces, parts.length);
+      for (const { shape, shadow, surface, parts } of batches.values()) {
+        const mesh = new THREE.InstancedMesh(geometries[shape], surfaces[surface], parts.length);
         for (const [index, [x, y, z, sx, sy, sz, tint, angle]] of parts.entries()) {
           scratch.position.set(x, y, z);
           scratch.scale.set(sx, sy, sz);
@@ -55,32 +52,14 @@ function batchGeometry(scene) {
   };
 }
 
-function createSky(scene) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 8;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  const gradient = ctx.createLinearGradient(0, 0, 0, 128);
-  gradient.addColorStop(0, '#79b4c7');
-  gradient.addColorStop(0.50, '#afd1d7');
-  gradient.addColorStop(0.71, '#dce0cb');
-  gradient.addColorStop(1, '#dce0cb');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 8, 128);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  scene.background = texture;
-  scene.fog = new THREE.Fog(0xc9d9d4, 64, 181);
-}
-
-function streets(put) {
-  for (let x = -116; x <= 116; x += BLOCK) {
+function streets(put, world) {
+  for (let x = -116; x <= world.lastStreet; x += BLOCK) {
     for (let z = -232; z <= 116; z += BLOCK) {
       // Crosswalks sit on the four approaches, outside the junction.
       for (let stripe = -2; stripe <= 2; stripe++) {
         for (const end of [-1, 1]) {
           put(x + stripe * 1.83, .001, z + end * 8.0, .69, .014, 1.92, 0xd6d6c4);
-          put(x + end * 8.0, .001, z + stripe * 1.83, 1.92, .014, .69, 0xd6d6c4);
+          if (x < world.lastStreet || end < 0) put(x + end * 8.0, .001, z + stripe * 1.83, 1.92, .014, .69, 0xd6d6c4);
         }
       }
       if (z < 116) {
@@ -92,7 +71,7 @@ function streets(put) {
           for (const edge of [-1, 1]) put(x + edge * 3.95, .002, z + offset, .085, .012, 2.25, 0xaab2a6);
         }
       }
-      if (x < 116) {
+      if (x < world.lastStreet) {
         for (const edge of [-1, 1]) {
           put(x + 29, 0, z + edge * 6.3, 37, .014, .10, 0xa8ad9e);
           put(x + 29, 0, z + edge * .18, 37, .016, .095, 0xd6ac5b);
@@ -102,27 +81,34 @@ function streets(put) {
   }
 }
 
-function asphalt(scene) {
+function asphalt(scene, world, resources) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
   const image = ctx.createImageData(canvas.width, canvas.height);
   const random = randomSource(62);
   for (let index = 0; index < image.data.length; index += 4) {
-    const noise = Math.round((random() - .5) * 17);
-    image.data[index] = 69 + noise;
-    image.data[index + 1] = 77 + noise;
-    image.data[index + 2] = 75 + noise;
+    const noise = Math.round((random() - .5) * 15 + (random() > .92 ? 9 : 0));
+    image.data[index] = 65 + noise;
+    image.data[index + 1] = 66 + noise;
+    image.data[index + 2] = 66 + noise;
     image.data[index + 3] = 255;
   }
   ctx.putImageData(image, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(34, 49);
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(270, 389), new THREE.MeshLambertMaterial({ map: texture }));
+  const left = -135;
+  const right = world.coastline ?? 135;
+  const width = right - left;
+  texture.repeat.set(width / 5.4, 72);
+  texture.anisotropy = 4;
+  const geometry = new THREE.PlaneGeometry(width, 389);
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: .94, envMapIntensity: .42 });
+  resources.push(texture, geometry, material);
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(0, -.009, -58);
+  mesh.position.set((left + right) / 2, -.009, -58);
   mesh.receiveShadow = true;
   scene.add(mesh);
 }
@@ -156,10 +142,16 @@ function signal(put, x, z, green) {
 function building(put, solids, random, x, z, w, d, floors, tint, streetSide, colorChoice) {
   const height = floors * 2.67 + .77;
   const trim = colorChoice === 5 ? 0x8eaaa7 : 0xe3d5b9;
-  const windowTint = colorChoice === 5 ? 0x668988 : 0x72817c;
+  const windowTint = colorChoice === 5 ? 0x638999 : 0x68777d;
   put(x, height / 2, z, w, height, d, tint, 'box', true);
   solids.push({ x, z, halfW: w / 2, halfD: d / 2 });
   put(x, height - .10, z, w + .29, .30, d + .29, trim);
+  put(x, .37, z, w + .13, .39, d + .13, 0x918b7e);
+  for (const side of [-1, 1]) {
+    for (const corner of [-1, 1]) {
+      put(x + side * (w / 2 + .04), height / 2, z + corner * (d / 2 - .29), .15, height - .65, .32, trim);
+    }
+  }
   put(x, height + .37, z - d * .20, w * .35, .82, d * .31, 0x9a9b87, 'box', true);
   const numX = Math.floor(w / 2.5);
   const numZ = Math.floor(d / 2.6);
@@ -171,14 +163,14 @@ function building(put, solids, random, x, z, w, d, floors, tint, streetSide, col
         const py = floor === 0 ? 1.32 : y;
         const glass = random() > .25 ? windowTint : 0x9ba59a;
         put(px, py, z + side * (d / 2 + .035), 1.57, floor === 0 ? 1.60 : 1.39, .10, trim);
-        put(px, py, z + side * (d / 2 + .101), 1.36, floor === 0 ? 1.43 : 1.20, .042, glass);
+        put(px, py, z + side * (d / 2 + .101), 1.36, floor === 0 ? 1.43 : 1.20, .042, glass, 'box', false, 0, 'glass');
         if (floor === 0) put(px, py, z + side * (d / 2 + .126), .045, 1.42, .036, trim);
       }
       for (let column = 0; column < numZ; column++) {
         const pz = z + ((column + .5) / numZ - .5) * (d - .57);
         const glass = random() > .29 ? windowTint : 0xa5ada0;
         put(x + side * (w / 2 + .036), y, pz, .105, floor === 0 ? 1.90 : 1.36, 1.52, trim);
-        put(x + side * (w / 2 + .102), y, pz, .042, floor === 0 ? 1.73 : 1.18, 1.33, glass);
+        put(x + side * (w / 2 + .102), y, pz, .042, floor === 0 ? 1.73 : 1.18, 1.33, glass, 'box', false, 0, 'glass');
       }
     }
     if (floor === 0 || colorChoice === 5) put(x, y + 1.28, z, w + .13, .075, d + .13, trim);
@@ -195,9 +187,9 @@ function building(put, solids, random, x, z, w, d, floors, tint, streetSide, col
   }
 }
 
-function blocks(scene, solids) {
-  const random = randomSource(5479);
-  for (let x = -116; x < 116; x += BLOCK) {
+function blocks(scene, solids, world) {
+  const random = randomSource(world.coastline ? 8179 : 5479);
+  for (let x = -116; x < world.lastStreet; x += BLOCK) {
     for (let z = -232; z < 116; z += BLOCK) {
       const { put, finish } = batchGeometry(scene);
       const cx = x + BLOCK / 2;
@@ -206,6 +198,10 @@ function blocks(scene, solids) {
       for (const offset of [-1, 1]) {
         put(cx + offset * 21.45, .189, cz, .20, .042, 43.3, 0xd8d0b6);
         put(cx, .189, cz + offset * 21.45, 43.3, .042, .20, 0xd8d0b6);
+        for (let joint = -18; joint <= 18; joint += 3) {
+          put(cx + offset * 20.65, .182, cz + joint, 2.05, .005, .035, 0xa9a495);
+          put(cx + joint, .182, cz + offset * 20.65, .035, .005, 2.05, 0xa9a495);
+        }
       }
 
       const districtPark = (x === 0 && z === -58) || (x === -58 && z === -116) || (x === 58 && z === 0);
@@ -221,6 +217,8 @@ function blocks(scene, solids) {
           put(cx + side * 6, .77, cz + 3.30, 2.20, .45, .12, 0x8c694b);
           put(cx + side * 6, .31, cz + 3.0, 1.60, .48, .19, 0x4c5650);
         }
+      } else if (world.coastline && x === -58 && z < 0 && z !== -116) {
+        warehouse(put, solids, cx, cz, 0xb08870);
       } else {
         for (const sideX of [-1, 1]) {
           for (const sideZ of [-1, 1]) {
@@ -236,7 +234,7 @@ function blocks(scene, solids) {
       }
 
       for (const side of [-1, 1]) {
-        const px = cx + side * 20.1;
+        const px = cx + side * 20.0;
         tree(put, px, cz + .2, .97 + random() * .37, Math.floor(random() * 5));
         tree(put, px, cz + 17.9, .83 + random() * .31, Math.floor(random() * 5));
         lamp(put, px, cz - 17, side);
@@ -247,39 +245,134 @@ function blocks(scene, solids) {
   }
 }
 
-export function createCity(scene) {
-  createSky(scene);
-  const ambient = new THREE.HemisphereLight(0xe4f4ff, 0xa69572, 2.15);
-  const sun = new THREE.DirectionalLight(0xffe2b5, 2.10);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -42;
-  sun.shadow.camera.right = 42;
-  sun.shadow.camera.top = 42;
-  sun.shadow.camera.bottom = -42;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 178;
-  sun.shadow.normalBias = .047;
-  sun.shadow.bias = -.00018;
-  scene.add(ambient, sun, sun.target);
+function warehouse(put, solids, x, z, color) {
+  put(x, 2.8, z, 31, 5.6, 29, color, 'box', true);
+  put(x, 5.70, z, 32, .32, 30, 0x736e64, 'box', true);
+  put(x, .34, z, 32, .34, 30, 0x9b978d);
+  solids.push({ x, z, halfW: 15.5, halfD: 14.5 });
+  for (const section of [-9, -3, 3, 9]) {
+    put(x + 15.52, 1.58, z + section, .08, 2.85, 3.6, 0x575f5c);
+    put(x + 15.57, 3.96, z + section, .08, .89, 3.33, 0x657787, 'box', false, 0, 'glass');
+    for (let bar = 0; bar < 6; bar++) put(x + 15.57, .35 + .48 * bar, z + section, .04, .032, 3.50, 0x899590);
+  }
+  put(x + 16.4, 3.30, z, 2.07, .18, 25.5, 0x636f6a, 'box', true);
+  for (const offset of [-11.3, 11.3]) {
+    put(x + 17.06, 1.70, z + offset, .14, 3.42, .15, 0x4b5755, 'pole', true);
+  }
+}
 
-  const solids = [];
+function harbor(scene, world, resources) {
   const { put, finish } = batchGeometry(scene);
-  asphalt(scene);
-  streets(put);
-  finish();
-  blocks(scene, solids);
+  const coast = world.coastline;
+  put(8.98, .06, -58, 4.35, .29, 376, 0xc6c1b5);
+  put(coast - .16, -.30, -58, .48, 1.12, 376, 0x9d9d94);
+  put(coast - .23, .28, -58, .43, .16, 376, 0xd5cfc0);
+  put(coast - .34, 1.14, -58, .083, .092, 376, 0x4c5555);
+  put(coast - .34, .81, -58, .061, .068, 376, 0x4c5555);
+  for (let z = -241; z < 125; z += 3.75) {
+    put(coast - .34, .75, z, .10, .96, .10, 0x4c5555, 'pole', true);
+    put(8.71, .207, z, 3.55, .013, .055, 0x9d9b91);
+  }
+  for (let z = -218; z < 118; z += 22) {
+    lamp(put, 7.4, z, 1);
+    put(9.77, .53, z + 7, .53, .15, 2.28, 0x886b4e);
+    put(10.01, .76, z + 7, .12, .46, 2.28, 0x886b4e);
+  }
 
-  let lastX = Infinity;
-  let lastZ = Infinity;
+  for (const z of [-166, -88, -22, 39]) {
+    put(17.4, -.26, z, 12.8, .58, 4.15, 0x887b65);
+    for (const x of [12, 16.1, 20.7, 23.3]) {
+      for (const side of [-1, 1]) put(x, .08, z + side * 1.82, .23, 1.88, .23, 0x5c5143, 'pole', true);
+    }
+    put(18.5, -.35, z - 5, 2.65, .76, 6.32, 0xe3dfd1, 'box', true);
+    put(18.5, .28, z - 5.5, 1.88, .67, 2.53, 0x727b82, 'box', false, 0, 'glass');
+    put(18.5, .67, z - 5.48, 2.02, .13, 2.65, 0xf6f0e4);
+  }
+
+  for (const z of [-216, -136]) {
+    put(30, -.39, z, 38, .88, 17.0, 0x8b9994);
+    const containerColors = [0x8d4537, 0x315969, 0xb79b6d, 0x5d6564];
+    for (let stack = 0; stack < 5; stack++) {
+      const x = 18 + stack * 5.8;
+      const tint = containerColors[stack % containerColors.length];
+      put(x, 1.35, z + 1.8, 5.47, 2.59, 2.55, tint, 'box', true);
+      if (stack % 2) put(x, 3.93, z + 1.8, 5.47, 2.59, 2.55, containerColors[(stack + 1) % containerColors.length], 'box', true);
+      for (let slat = -4; slat <= 4; slat++) put(x + .55 * slat, 1.35, z + 3.092, .062, 2.37, .03, 0x697775);
+    }
+    for (const offset of [-3, 3]) {
+      put(34, 5.3, z + offset, .57, 10.6, .57, 0xab833f, 'box', true);
+      put(39, 10.8, z + offset, 13, .55, .55, 0xab833f, 'box', true);
+    }
+    put(43.6, 7.95, z, .12, 5.5, .12, 0x4a5555);
+  }
+  finish();
+
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  function wave(x, y) {
+    const tau = Math.PI * 2;
+    return Math.sin((x * 5 + y * 3) * tau) * .32
+      + Math.sin((x * 7 - y * 11) * tau + .7) * .26
+      + Math.cos((x * 13 + y * 8) * tau) * .18
+      + Math.sin((x * 13 - y * 16) * tau + 1.8) * .12
+      + Math.cos((x * 19 + y * 11) * tau) * .08;
+  }
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const height = wave(x / size, y / size);
+      data[i] = 128 + (height - wave((x + 1) / size, y / size)) * 135;
+      data[i + 1] = 128 + (height - wave(x / size, (y + 1) / size)) * 135;
+      data[i + 2] = 245;
+      data[i + 3] = 255;
+    }
+  }
+  const waves = new THREE.DataTexture(data, size, size);
+  waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
+  waves.repeat.set(23, 25);
+  waves.magFilter = THREE.LinearFilter;
+  waves.minFilter = THREE.LinearMipmapLinearFilter;
+  waves.generateMipmaps = true;
+  waves.needsUpdate = true;
+
+  const waterGeometry = new THREE.PlaneGeometry(446, 480);
+  const waterMaterial = new THREE.MeshStandardMaterial({
+    color: 0x347585, normalMap: waves, normalScale: new THREE.Vector2(.52, .48),
+    roughness: .25, metalness: .32, envMapIntensity: 1.45,
+  });
+  resources.push(waves, waterGeometry, waterMaterial);
+  const water = new THREE.Mesh(waterGeometry, waterMaterial);
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(coast + 223, -.54, -65);
+  water.receiveShadow = true;
+  scene.add(water);
+  return seconds => waves.offset.set(seconds * .083 % 1, seconds * .052 % 1);
+}
+
+export function createCity(scene, world) {
+  const layer = new THREE.Group();
+  const sun = outdoorLight(scene, world);
+  const resources = [];
+  scene.add(layer);
+  const solids = [];
+  const { put, finish } = batchGeometry(layer);
+  asphalt(layer, world, resources);
+  streets(put, world);
+  finish();
+  blocks(layer, solids, world);
+  const animate = world.coastline ? harbor(layer, world, resources) : null;
+
   return {
     solids,
-    relocateLight(x, z) {
-      if (Math.abs(lastX - x) < 6 && Math.abs(lastZ - z) < 6) return;
-      lastX = x;
-      lastZ = z;
-      sun.position.set(x - 42, 67, z - 32);
-      sun.target.position.set(x, 0, z);
+    update(x, z, seconds) {
+      sun.update(x, z);
+      animate?.(seconds);
+    },
+    destroy() {
+      for (const node of layer.children) if (node.isInstancedMesh) node.dispose();
+      for (const resource of resources) resource.dispose();
+      scene.remove(layer);
+      sun.destroy();
     },
   };
 }
@@ -295,6 +388,7 @@ function markerPart(parent, material, width, height, depth, x, y, z) {
 export function createMarkers(scene) {
   const paint = new THREE.MeshBasicMaterial({ color: 0xd8ff85 });
   const beam = new THREE.MeshBasicMaterial({ color: 0xbcff71, opacity: .48, transparent: true, depthWrite: false });
+  const group = new THREE.Group();
   const checkpoint = new THREE.Group();
   markerPart(checkpoint, paint, 10.6, .03, .28, 0, .024, 0);
   for (const side of [-1, 1]) {
@@ -304,11 +398,10 @@ export function createMarkers(scene) {
 
   const post = new THREE.MeshBasicMaterial({ color: 0x355348 });
   const parking = new THREE.Group();
-  parking.position.set(BAY.x, 0, BAY.z);
-  for (const side of [-1, 1]) {
-    markerPart(parking, paint, .125, .018, BAY.length, side * BAY.width / 2, .018, 0);
-    markerPart(parking, paint, BAY.width, .018, .12, 0, .018, side * BAY.length / 2);
-  }
+  const bayEdges = [-1, 1].map(() => ({
+    side: markerPart(parking, paint, .125, .018, 1, 0, .018, 0),
+    end: markerPart(parking, paint, 1, .018, .12, 0, .018, 0),
+  }));
   markerPart(parking, post, .10, 1.63, .10, 1.98, 1, 0);
 
   const sign = document.createElement('canvas');
@@ -331,14 +424,28 @@ export function createMarkers(scene) {
   panel.position.set(1.98, 1.99, 0);
   panel.scale.set(.81, .81, 1);
   parking.add(panel);
-  scene.add(checkpoint, parking);
+  group.add(checkpoint, parking);
+  scene.add(group);
 
   return {
-    show(mode, index) {
-      const target = CHECKPOINTS[index];
-      checkpoint.visible = mode === 'drive' && Boolean(target);
-      if (target) checkpoint.position.set(target.x, 0, target.z);
-      parking.visible = mode === 'park';
+    group,
+    show(target, bay) {
+      checkpoint.visible = Boolean(target && !bay);
+      parking.visible = Boolean(bay);
+      if (checkpoint.visible) {
+        checkpoint.position.set(target.x, 0, target.z);
+        checkpoint.rotation.y = target.axis === 'x' ? Math.PI / 2 : 0;
+      }
+      if (bay) {
+        parking.position.set(bay.x, 0, bay.z);
+        for (const [index, { side, end }] of bayEdges.entries()) {
+          const sign = index === 0 ? -1 : 1;
+          side.position.x = sign * bay.width / 2;
+          side.scale.z = bay.length;
+          end.position.z = sign * bay.length / 2;
+          end.scale.x = bay.width;
+        }
+      }
     },
   };
 }
