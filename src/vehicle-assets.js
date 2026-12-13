@@ -130,12 +130,39 @@ export function makeDetailedCar(scene, id, asset, reflection) {
     part.receiveShadow = true;
   });
 
+  const doors=[model.getObjectByName('DoorL'),model.getObjectByName('DoorR')];
+  const panels=[];
+  // The three imported GLBs have a single shell. Animate a matching exterior panel.
+  if (!doors[0] && !spec.body && id!=='furia') {
+    for (const side of [-1,1]) {
+      const hinge=new THREE.Group();
+      hinge.position.set(side*spec.width*.448,.32,-.88);
+      car.add(hinge);
+      doors[side<0?0:1]=hinge;
+      for (const [y,h,color] of [[.32,.64,spec.color],[.65+(spec.height-1.12)/2,spec.height-1.12,0x233845],[spec.height-.43,.06,spec.color]]) {
+        const panel=new THREE.Mesh(new THREE.BoxGeometry(.07,h,1.24),new THREE.MeshStandardMaterial({color,roughness:.34,metalness:.45}));
+        panel.position.set(0,y,.62);
+        hinge.add(panel);
+        panels.push(panel);
+      }
+    }
+  }
   const shadow = contactShadow(spec);
   car.add(shadow.mesh);
   scene.add(car);
   return {
     group: car,
+    openDoor(amount,side) {
+      doors.forEach((door,i)=>{
+        if (!door) return;
+        const sign=i===0 ? -1 : 1;
+        const open=side===sign ? amount : 0;
+        door.rotation.y=sign*open*1.05;
+        if (panels.length) door.visible=open>.01;
+      });
+    },
     destroy() {
+      for (const panel of panels) { panel.geometry.dispose(); panel.material.dispose(); }
       scene.remove(car);
       for (const item of materials.values()) item.dispose();
       for (const item of shadow.resources) item.dispose();

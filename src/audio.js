@@ -3,6 +3,9 @@ export function makeAudio() {
   let ctx, master, motor, tone, road, squeal, noise;
   let enabled=true, level=.8;
   const voices=[];
+  const effects={};
+  let exhaust, exhaustMix;
+  const playing=new Set();
   function gain(parent, value=0) {
     const g=ctx.createGain();
     g.gain.value=value;
@@ -26,9 +29,27 @@ export function makeAudio() {
     compressor.ratio.value=5;
     compressor.attack.value=.004;
     compressor.release.value=.16;
-    compressor.connect(ctx.destination);
+    // Preserve quiet detail while rounding off overlapping starter and throttle peaks.
+    const limiter=ctx.createWaveShaper();
+    limiter.curve=Float32Array.from({length:4097},(_,i)=>{
+      const x=i/2048-1;
+      return Math.abs(x)<.72 ? x : Math.sign(x)*(.72+.25*Math.tanh((Math.abs(x)-.72)/.25));
+    });
+    compressor.connect(limiter).connect(ctx.destination);
     master=gain(compressor,level);
     motor=gain(master);
+    for (const [name,data] of Object.entries(globalThis.carSounds)) {
+      const samples=new Int16Array(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer);
+      const buffer=ctx.createBuffer(1,samples.length,24000);
+      buffer.copyToChannel(Float32Array.from(samples,n=>n/32768),0);
+      effects[name]=buffer;
+    }
+    exhaust=ctx.createBufferSource();
+    exhaust.buffer=effects.rev;
+    exhaust.loop=true;
+    exhaustMix=gain(master);
+    exhaust.connect(exhaustMix);
+    exhaust.start();
     tone=ctx.createBiquadFilter();
     tone.type='lowpass';
     tone.connect(motor);
@@ -67,12 +88,15 @@ export function makeAudio() {
     },
     update(sim) {
       if (!master) return;
-      const running=enabled && sim.state==='running';
+      const running=enabled && sim.state==='running' && !sim.driver.outside && !sim.driver.transition;
+      if (sim.state!=='running') for (const fx of playing) fx.stop();
       const speed=Math.abs(sim.car.speed);
       const load=Math.min(1,Math.max(0,sim.car.acceleration/7));
       const order=sim.vehicleId==='furia'? 3 : sim.vehicle.height>1.7 ? 1.65 : 2;
       const base=sim.rpm*order/60;
       [1,2.005,3,5.01].forEach((ratio,i)=>set(voices[i].frequency,base*ratio));
+      set(exhaust.playbackRate,Math.max(.21,base/120),.07);
+      set(exhaustMix.gain,running ? .15+.55*load : 0);
       set(tone.frequency,440+load*970+sim.rpm*.17);
       set(motor.gain,running ? .29+.21*load+.09*Math.min(1,speed/30) : 0);
       set(road.gain,running ? Math.min(.22,speed*.004) : 0);
@@ -81,6 +105,15 @@ export function makeAudio() {
     },
     cue(kind) {
       if (!enabled || !master || !kind) return;
+      if (effects[kind]) {
+        const fx=ctx.createBufferSource();
+        fx.buffer=effects[kind];
+        fx.connect(master);
+        playing.add(fx);
+        fx.onended=()=>playing.delete(fx);
+        fx.start();
+        return;
+      }
       const crash=kind==='crash';
       const notes=crash ? [165] : kind==='complete' ? [523,659,784] : [523,659];
       notes.forEach((pitch,i)=>{

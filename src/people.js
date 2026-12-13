@@ -53,7 +53,8 @@ export function movePeople(sim,dt) {
       }
     }
     const dx=p.x-car.x,dz=p.z-car.z;
-    p.distance=dx*dx+dz*dz;
+    const eye=sim.driver.outside ? sim.driver : car;
+    p.distance=(p.x-eye.x)**2+(p.z-eye.z)**2;
     if (p.distance>74*74) continue;
     near.push(p);
     p.y=groundHeight(world,p.x,p.z)+.01;

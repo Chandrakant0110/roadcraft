@@ -84,12 +84,12 @@ const modeInfo = {
   park: { ready: 'Ready to park', action: 'Start parking', route: 'Parking bay' },
   free: { ready: 'Ready to explore', action: 'Start exploring', route: 'Distance driven' },
 };
-const free = { name: 'Free roam', desc: 'Explore the district at your own pace.' };
+const free = { name: 'Free roam', desc: 'Walk up to the car. Press F or tap Enter car. Drag to look around.' };
 
 export function getMission(world, mode, id) {
   const worldInfo = WORLDS[world];
   const mission = mode === 'free'
-    ? (worldInfo.expressway ? free : { ...free, desc: 'Smash timber barriers along the curb. Explore with unlimited condition.' })
+    ? free
     : missions[world === 'willow' ? 'downtown' : world][id];
   return { spawn: worldInfo.start, ...modeInfo[mode], ...mission };
 }

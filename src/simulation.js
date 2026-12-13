@@ -1,3 +1,4 @@
+import { Driver } from './driver.js';
 import { peopleFor, movePeople } from './people.js';
 import { fleet } from './fleet.js';
 import { BLOCK, clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, VEHICLES, WORLDS } from './content.js';
@@ -111,7 +112,8 @@ function parkingFit(car, spec, bay) {
 }
 
 export class Simulation {
-  constructor(solids, notify) {
+  constructor(solids, notify, effect=()=>{}) {
+    this.effect=effect;
     this.solids = solids;
     this.notify = notify;
     this.car = {};
@@ -164,6 +166,7 @@ export class Simulation {
     this.braking = false;
     this.reverseDelay = 0;
     Object.assign(this.car, this.mission.spawn, { speed: 0, slip: 0, steer: 0, acceleration: 0 });
+    this.driver = new Driver(this);
     this.people = peopleFor(this.world,this.crossings);
     this.nearby = [];
     movePeople(this,0);
@@ -203,8 +206,13 @@ export class Simulation {
 
   moveHighwayTraffic(dt) {
     const player = highwayPosition(this.car.x, this.car.z);
+    const pedestrian = this.driver.outside && highwayPosition(this.driver.x,this.driver.z);
     for (const driver of this.traffic) {
       let cruise = driver.highwayCruise;
+      if (pedestrian && Math.abs(pedestrian.offset-driver.highwayLane)<1.55) {
+        const gap=(pedestrian.distance-driver.progress)*driver.flow;
+        if (gap>0) cruise=Math.min(cruise,Math.max(0,(gap-4.5)*1.1));
+      }
       const distance = (player.distance - driver.progress) * driver.flow;
       if (Math.abs(player.offset - driver.highwayLane) < 1.92 && distance > -2 && distance < 32) {
         cruise = Math.min(cruise, Math.max(0, (distance - 6) * 1.05));
@@ -246,6 +254,13 @@ export class Simulation {
           if (distance>0 && distance<18) {
             target = Math.min(target, Math.max(0,(distance-fleet[driver.id].length/2-1.6)*1.45));
           }
+        }
+      }
+      if (this.driver.outside) {
+        const dx=this.driver.x-driver.x, dz=this.driver.z-driver.z;
+        const ahead=dx*Math.sin(driver.angle)-dz*Math.cos(driver.angle);
+        if (ahead>0 && Math.abs(dx*Math.cos(driver.angle)+dz*Math.sin(driver.angle))<1.5) {
+          target=Math.min(target,Math.max(0,(ahead-3.4)*1.3));
         }
       }
       const along = northSouth ? this.car.z : this.car.x;
@@ -307,6 +322,11 @@ export class Simulation {
     this.moveTraffic(dt);
     const { car } = this;
     const spec = this.vehicle;
+    if (this.driver.outside || this.driver.transition) {
+      this.driver.update(dt,input);
+      movePeople(this,dt);
+      return;
+    }
     const priorSpeed = car.speed;
     const speedLimit = !this.world.expressway && roadDistance(car.x, car.z) > ROAD ? 8 : this.top / 3.6;
     const { accelerate, brake, hardBrake, left, right } = input;

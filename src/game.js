@@ -37,7 +37,7 @@ function drawMap(ctx, sim) {
   const screenX = width * .5;
   const screenY = height * .61;
   const scale = 1.40;
-  const { car } = sim;
+  const car = sim.driver.outside ? {...sim.driver,angle:sim.driver.yaw} : sim.car;
 
   ctx.clearRect(0, 0, width, height);
   ctx.save();
@@ -75,7 +75,7 @@ function drawMap(ctx, sim) {
   }
   ctx.stroke();
 
-  const target = sim.target();
+  const target = sim.driver.outside ? sim.car : sim.target();
   if (target) {
     const distance = Math.hypot(target.x - car.x, target.z - car.z);
     const dotX = car.x + (target.x - car.x) * Math.min(1, 66 / distance);
@@ -186,7 +186,42 @@ function setup() {
   let previousCheckpoint = -1;
   let stopFrames = false;
   let elevation = 0;
-  const sim = new Simulation(city.solids, notify);
+  const sim = new Simulation(city.solids, notify, cue=>audio.cue(cue));
+  const interact=byId('interact'), center=byId('center-view');
+  let drag=null, orbit=0, pitch=0;
+  function centerCamera() {
+    orbit=pitch=sim.driver.pitch=0;
+    sim.driver.yaw=sim.driver.facing;
+    drag=null;
+  }
+  function useVehicle() {
+    if (sim.state!=='running' || sim.driver.transition) return;
+    clearInput();
+    sim.driver.toggle();
+    if (sim.driver.transition) centerCamera();
+    focusDrivingView();
+  }
+  interact.onclick=useVehicle;
+  center.onclick=centerCamera;
+  gl.onpointerdown=e=>{
+    if (sim.state!=='running' || drag || e.button!==0) return;
+    gl.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  };
+  gl.onpointermove=e=>{
+    if (drag?.id!==e.pointerId) return;
+    const dx=(e.clientX-drag.x)*.007, dy=(e.clientY-drag.y)*.005;
+    if (sim.driver.outside) {
+      sim.driver.yaw+=dx;
+      sim.driver.pitch=clamp(sim.driver.pitch+dy,-.22,.78);
+    } else {
+      orbit+=dx;
+      pitch=clamp(pitch+dy,-.28,.85);
+    }
+    drag.x=e.clientX;
+    drag.y=e.clientY;
+  };
+  gl.onlostpointercapture=e=>{if (drag?.id===e.pointerId) drag=null;};
   const trafficModels = sim.traffic.map(driver => makeTraffic(scene, driver.id));
   ui.vehicle.replaceChildren(...Object.entries(VEHICLES).map(([id, spec]) => new Option(spec.name, id)));
 
@@ -238,6 +273,12 @@ function setup() {
 
   function updateHud() {
     const { mode, state, mission } = sim;
+    const d=sim.driver;
+    ui.viewport.classList.toggle('walking',d.outside);
+    ui.viewport.classList.toggle('switching',!!d.transition);
+    interact.hidden=state!=='running' || !!d.transition || (!d.outside && Math.abs(sim.car.speed)>.25);
+    setText(interact,(d.outside ? 'Enter car' : 'Exit car')+(primaryTouch?'':'  ·  F'));
+    center.hidden=state!=='running' || !(orbit || pitch || d.pitch || (d.outside && Math.abs(d.yaw-d.facing)>.1));
     const time = mission.limit ? Math.max(0, Math.ceil(mission.limit - sim.seconds)) : Math.floor(sim.seconds);
     const minutes = Math.floor(time / 60).toString().padStart(2, '0');
     const seconds = (time % 60).toString().padStart(2, '0');
@@ -287,18 +328,20 @@ function setup() {
       setText(ui.routeValue, Math.floor(sim.meters) + ' m');
     }
 
-    const target = sim.target();
+    const target = sim.driver.outside ? sim.car : sim.target();
     const showTarget = target && (state === 'ready' || state === 'running');
     ui.targetInfo.hidden = !showTarget;
     if (showTarget) {
-      const dx = target.x - sim.car.x;
-      const dz = target.z - sim.car.z;
-      ui.targetArrow.style.transform = 'rotate(' + (Math.atan2(dx, -dz) - sim.car.angle) + 'rad)';
+      const origin=sim.driver.outside ? sim.driver : sim.car;
+      const dx = target.x - origin.x;
+      const dz = target.z - origin.z;
+      ui.targetArrow.style.transform = 'rotate(' + (Math.atan2(dx, -dz) - (sim.driver.outside ? sim.driver.yaw : sim.car.angle)) + 'rad)';
       setText(ui.targetDistance, Math.round(Math.hypot(dx, dz)) + ' m');
     }
   }
 
   function clearInput() {
+    drag=null;
     wheel.reset();
     keys.clear();
     pointers.clear();
@@ -322,6 +365,8 @@ function setup() {
   function reset(mode = sim.mode, world = sim.worldId, vehicle = sim.vehicleId) {
     if (!supportsMode(world, mode)) mode = 'drive';
     sim.reset(mode, selectedMissions[mode], world, vehicle);
+    if (mode==='free' && sim.driver.placeBeside()) sim.rpm=0;
+    centerCamera();
     clearInput();
     player.reset();
     trafficModels.forEach(car => car.reset());
@@ -386,12 +431,15 @@ function setup() {
     } else {
       if (sim.state === 'complete' || sim.state === 'failed') reset();
       audio.start();
+      if (sim.state==='ready' && !sim.driver.outside) audio.cue('engine_start');
       sim.play();
     }
     updateHud();
   }
 
   function cycleCamera() {
+    centerCamera();
+    if (sim.driver.outside) return;
     view = (view + 1) % cameras.length;
     resize();
     setText(ui.cameraLabel, cameras[view]);
@@ -484,6 +532,7 @@ function setup() {
     const selecting = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement;
     if (selecting && (event.code.startsWith('Arrow') || event.code === 'Space')) return;
     if (!menu.hidden && event.code!=='Escape') return;
+    if (event.code==='ShiftLeft'||event.code==='ShiftRight') keys.add(event.code);
     const action = keyBindings[event.code];
     if (action) {
       if (event.code === 'Space' && event.target instanceof HTMLButtonElement
@@ -494,6 +543,7 @@ function setup() {
       return;
     }
     if (event.repeat || selecting) return;
+    if (event.code === 'KeyF') useVehicle();
     if (event.code === 'KeyC') cycleCamera();
     if (event.code === 'KeyR') { reset(); toggleDrive(); }
     if (event.code === 'Escape') {
@@ -556,9 +606,19 @@ function setup() {
 
   function updateCamera(dt) {
     const { car } = sim;
+    const d=sim.driver;
     const forwardX = Math.sin(car.angle);
     const forwardZ = -Math.cos(car.angle);
-    if (view === 0) {
+    if (d.outside) {
+      const y=groundHeight(sim.world,d.x,d.z);
+      const back=4.35*Math.cos(d.pitch);
+      position.set(d.x-Math.sin(d.yaw)*back,y+2.2+3.6*Math.sin(d.pitch),d.z+Math.cos(d.yaw)*back);
+      lookingAt.set(d.x+Math.sin(d.yaw)*1.3,y+1,d.z-Math.cos(d.yaw)*1.3);
+    } else if (orbit || pitch) {
+      const angle=car.angle+orbit, radius=6.7*Math.cos(pitch);
+      position.set(car.x-Math.sin(angle)*radius,3.1+elevation+5.9*Math.sin(pitch),car.z+Math.cos(angle)*radius);
+      lookingAt.set(car.x,1.04+elevation,car.z);
+    } else if (view === 0) {
       const narrow = camera.aspect < 1.14;
       const back = narrow ? 7.6 : 6.95;
       const height = (narrow ? 3.65 : 3.53) + (sim.vehicle.height - 1.52) * .55 + elevation;
@@ -593,7 +653,8 @@ function setup() {
     previousFrame = now;
     for (const action of Object.keys(input)) input[action] = false;
     input.wheel = wheel.value();
-    for (const key of keys) input[keyBindings[key]] = true;
+    input.run = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    for (const key of keys) if (keyBindings[key]) input[keyBindings[key]] = true;
     for (const action of pointers.values()) input[action] = true;
 
     const running = sim.state === 'running';
@@ -614,7 +675,7 @@ function setup() {
       player.move(car.x, car.z, car.angle, car.speed, car.steer, sim.braking, running ? dt : 0, car.acceleration, elevation);
       trafficModels.forEach((model, index) => {
         const driver = sim.traffic[index];
-        model.group.visible = driver.enabled && Math.hypot(car.x - driver.x, car.z - driver.z) < 125;
+        model.group.visible = driver.enabled && Math.hypot((sim.driver.outside?sim.driver:car).x - driver.x, (sim.driver.outside?sim.driver:car).z - driver.z) < 125;
         if (!model.group.visible) return;
         const cruise = sim.world.expressway ? driver.highwayCruise : driver.cruise;
         model.move(driver.x, driver.z, driver.angle, driver.speed, 0, driver.speed < cruise - 3, running ? dt : 0);
@@ -626,7 +687,8 @@ function setup() {
       const sky = sim.world.coastline ? surfaceMaps.sunsetSkyColor : surfaceMaps.daySkyColor;
       if (sky?.image?.width) scene.background = sky;
       animateStreet(sim,player,trafficModels);
-      city.update(car.x, car.z, sim.seconds, car.angle);
+      const focus=sim.driver.outside ? sim.driver : car;
+      city.update(focus.x, focus.z, sim.seconds, sim.driver.outside ? sim.driver.yaw : car.angle);
       updateCamera(dt);
       reflections.update(car.x, car.z, player.group, markers.group);
       renderer.render(scene, camera);

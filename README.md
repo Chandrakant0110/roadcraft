@@ -4,7 +4,7 @@ Roadcraft is a 3D driving game for desktop and mobile browsers. Download a playa
 
 Choose Downtown, Willow Park, Harborfront, or the Samruddhi ME-2 expressway. Each district has its own driving challenges. Downtown, Willow Park and Harborfront also have parking missions.
 
-Use **WASD** or the arrow keys to drive, **Space** to brake hard, **C** to change the camera, **Esc** to pause, and **R** to reset the run. On touchscreens, rotate the wheel with one thumb and hold Gas or Brake with the other. The wheel centers on release. Stop applies the hard brake.
+Use **WASD** or the arrow keys to drive, **Space** to brake hard, **C** to change the camera, **Esc** to pause, and **R** to reset the run. On touchscreens, rotate the wheel with one thumb and hold Gas or Brake with the other. The wheel centers on release.
 
 ## Build
 
@@ -26,10 +26,20 @@ Run `node tests/drive.mjs` on Node 22.12+ for simulation checks.
 
 Willow Park has a residential district with ten house designs. Drive north to reach the towers. The southern end of Downtown also has suburban blocks. The maps share a street grid and mission routes.
 
-Choose from 16 vehicles including all 12 traffic variants. Bots yield at marked pedestrian crossings on selected approaches. Pedestrians react to player contact with a fall and recovery. The FPS counter samples rendered frames every half second while driving. Use S or Down to brake, then keep holding for reverse. Space or the touch Stop button brakes harder without reversing.
+Choose from 16 vehicles including all 12 traffic variants. Bots yield at marked pedestrian crossings on selected approaches. Pedestrians react to player contact with a fall and recovery. The FPS counter samples rendered frames every half second while driving. Use S or Down to brake, then keep holding for reverse. Space brakes harder without reversing.
 
 ## Main menu
 
 Start a drive from the menu. During a run, select Menu or press Esc to pause and change settings. Changing world, vehicle, mission or mode resets the run. Sound starts with the first drive at 80% by default. Settings & controls includes the engine mix volume, sound toggle, fullscreen, camera, FPS and optional map. Sound, volume, map and FPS preferences persist when browser storage is available.
 
 With Playwright and Chromium installed, run `node tests/browser.cjs` from the project root to check the menu, audio signal, all worlds and multi-touch steering. Optionally set CHROME_PATH to a local Chrome executable.
+
+## Walking and vehicle access
+
+Free roam starts on foot beside the selected vehicle. Walk with WASD or the arrows and hold Shift to run. Drag on the scene to orbit while walking or driving. Use Center view to return. Press F or tap Enter car near a front door. Wait for the door to close and the engine to catch, then accelerate. Stop and use F or Exit car to get out. Drive and Park start seated. Mission timers continue on foot.
+
+In Settings & controls, choose a wheel or arrow pair on either side of the phone. Gas and Brake move to the opposite side. The layout is stored locally. On foot, use the direction pad and swipe to turn the camera.
+
+The 12 traffic variants and Furia use hinged front-door meshes. Metro Hatch, Apex Sedan and Ridge SUV use animated exterior panels over the imported body. Vehicle cues are synthesized and packaged offline.
+
+Run `node tests/entry.cjs` with the same setup as the other browser tests. Run `node tests/geometry.mjs` after installing dependencies to check door geometry.

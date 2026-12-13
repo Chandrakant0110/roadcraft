@@ -12,11 +12,11 @@ for(const mobile of [false,true]){
  await p.addInitScript(()=>{
  const Original=window.AudioContext;
  window.AudioContext=class extends Original{
- createDynamicsCompressor(){
- const compressor=super.createDynamicsCompressor();
+ createWaveShaper(){
+ const limiter=super.createWaveShaper();
  window.meter=this.createAnalyser();
- compressor.connect(window.meter);
- return compressor;
+ limiter.connect(window.meter);
+ return limiter;
  }
  };
  });
@@ -38,7 +38,7 @@ for(const mobile of [false,true]){
  await p.waitForSelector('#menu',{state:'hidden'});
  if(mobile){
  const c=await p.context().newCDPSession(p);
- const w=await p.locator('#wheel').boundingBox(),g=await p.locator('[data-input=accelerate]').boundingBox();
+ const w=await p.locator('#wheel').boundingBox(),g=await p.locator('.pedals [data-input=accelerate]').boundingBox();
  const touch=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{id:1,x:w.x+w.width*x,y:w.y+w.height*y},{id:2,x:g.x+20,y:g.y+20}]});
  await touch('touchStart',.5,.09);await touch('touchMove',.85,.25);
  await p.waitForFunction(()=>+document.querySelector('#speed').textContent>5);
@@ -57,13 +57,13 @@ for(const mobile of [false,true]){
  }
  const signal=await p.evaluate(()=>{let a=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(a);return Math.max(...a.map(Math.abs))});
  console.log({mobile,signal});
- assert(signal>.02);
+ assert(signal>.02 && signal<1);
  if(mobile){
  await p.setViewportSize({width:844,height:390});
  await p.waitForTimeout(400);await shot('wide');
  }
  if(mobile) {
-   const stop=await p.locator('[data-input=brake]').boundingBox();
+   const stop=await p.locator('.pedals [data-input=brake]').boundingBox();
    const c=await p.context().newCDPSession(p);
    await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:stop.x+20,y:stop.y+20,id:4}]});
    await p.waitForTimeout(100);

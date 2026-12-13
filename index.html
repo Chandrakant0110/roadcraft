@@ -10,6 +10,7 @@
   <script defer src="assets/district.js"></script>
   <script defer src="assets/suburb.js"></script>
   <script defer src="assets/oak.js"></script>
+  <script defer src="assets/vehicle-audio.js"></script>
   <script defer src="game.bundle.js"></script>
 </head>
 <body>
@@ -36,7 +37,15 @@
           <div id="target-info" class="target-info" aria-hidden="true" hidden><span id="target-arrow">↑</span><span id="target-distance"></span></div>
 
       <button id="view-pause" class="view-button" type="button" aria-label="Open main menu"><span class="pause-icon"></span> Menu</button>
+      <button id="interact" class="view-button" type="button">Enter car</button>
+      <button id="center-view" class="view-button" type="button" hidden>Center view</button>
       <div class="touch-controls">
+        <div id="walk-pad">
+          <button data-input="accelerate" aria-label="Walk forward">↑</button>
+          <button data-input="left" aria-label="Walk left">←</button>
+          <button data-input="brake" aria-label="Walk backward">↓</button>
+          <button data-input="right" aria-label="Walk right">→</button>
+        </div>
         <div id="wheel" role="slider" aria-label="Steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
           <svg viewBox="0 0 200 200" aria-hidden="true">
             <defs><linearGradient id="rim" x2="0" y2="1"><stop stop-color="#526261"/><stop offset=".45" stop-color="#142024"/><stop offset="1" stop-color="#354345"/></linearGradient></defs>
@@ -136,6 +145,8 @@
           </div>
           <section class="controls" aria-labelledby="controls-label">
           <h2 id="controls-label" class="section-label">Controls</h2>
+          <p class="keyboard-note">Drag the scene to look around. F enters or exits a stopped car. Walk with WASD and hold Shift to run.</p>
+          <p class="touch-note">Swipe the scene to look around. Walk with the arrows and tap Enter car beside a front door.</p>
           <div class="key-guide">
             <div><span>Steer</span><span><kbd>A</kbd><kbd>D</kbd></span></div>
             <div><span>Accelerate</span><span><kbd>W</kbd><kbd>↑</kbd></span></div>

@@ -29,11 +29,25 @@ export function furia(body, level = 2) {
     }));
     parent.add(new THREE.Mesh(geo.build(), materials.get(key)));
   }
+  const doors = {};
+  if (level===2) for (const side of ['L','R']) {
+    const hinge=new THREE.Group(), pivot=car.anchors.door;
+    hinge.name='Door'+side;
+    hinge.position.set((side==='L'?1:-1)*Math.abs(pivot.xHinge),pivot.yHinge ?? 0,pivot.zHinge);
+    model.add(hinge);
+    doors['d'+side]=hinge;
+  }
   const batches = new Map();
   for (const {parts} of [car, ...(car.extras ?? [])]) {
     for (const [name,geo] of parts.map) {
       const key = name.split(':').pop();
       if (key === 'decal') continue;
+      const hinge=doors[name.split(':')[0]];
+      if (hinge && geo.tris) {
+        add(hinge,geo,key);
+        hinge.children.at(-1).position.copy(hinge.position).multiplyScalar(-1);
+        continue;
+      }
       if (!batches.has(key)) batches.set(key,new Geo());
       batches.get(key).merge(geo);
     }

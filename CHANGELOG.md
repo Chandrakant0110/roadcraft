@@ -1,6 +1,12 @@
 # Roadcraft changelog
 
-## Unreleased · Driving controls and street life
+## Unreleased · Walk and drive
+
+- Start Free roam on foot, orbit the character or car, and press F to enter and leave a stationary vehicle.
+- Added front-door motion, latch and ignition sounds and an RPM-driven exhaust layer.
+- Added left/right wheel and arrow layouts, removed the separate touch Stop button and added collision checks for street and park trees.
+
+### Driving controls and street life
 
 - Moved the drive setup and settings into the main and pause menu. Added an analog touch wheel, larger pedals and a portrait camera offset.
 - Mixed RPM-driven engine layers, road noise, skid sounds and collision cues with an adjustable master volume.

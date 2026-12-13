@@ -37,3 +37,6 @@ The 12 additional vehicle variants adapt the sedan, hatch, SUV, cab, cruiser and
 
 ## Trees
 Oak leaf texture from [EZ-Tree](https://github.com/dgreenheck/ez-tree/tree/main/src/app/public/textures/leaves), © 2024 Daniel Greenheck, [MIT](assets/EZ-TREE-LICENSE.txt). Embedded unchanged and used on procedurally branched trees in all four worlds.
+
+## Door, starter and exhaust audio
+Synthesized with Patrick Sun's [GTA-Times-Square sound generators](https://github.com/pattssun/GTA-Times-Square/blob/main/src/audio/oneshots.js), © 2026 Patrick Sun, [MIT](src/furia/LICENSE). Door open, door close, engine start and engine cycles were rendered to mono PCM16 at 24 kHz for offline playback. Roadcraft varies the exhaust layer with engine speed and load.
