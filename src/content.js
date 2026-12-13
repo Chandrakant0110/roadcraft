@@ -35,6 +35,13 @@ export const WORLDS = {
 
 WORLDS.willow = { ...WORLDS.downtown, residential:true, sun:[.54,.57,-.77], sunColor:0xffdfba };
 
+// Both districts share a 58 m grid, with 17 blocks of river between them.
+for (const [a,b,offset] of [['downtown','willow',-31*BLOCK],['willow','downtown',31*BLOCK]]) {
+  const w=WORLDS[a];
+  w.link={to:b,offset,center:(w.north+w.south+offset)/2,length:17*BLOCK};
+  w.travelBounds={...w.bounds,top:w.bounds.top+Math.min(0,offset),bottom:w.bounds.bottom+Math.max(0,offset)};
+}
+
 const gate = (x, z, axis = 'z', instruction = '') => ({ x, z, axis, instruction });
 const highwayGate = (distance, lane = -6.65, spread = 5.13, instruction = '') => ({
   ...highwayPoint(distance, lane), spread, instruction,
@@ -88,6 +95,11 @@ const free = { name: 'Free roam', desc: 'Walk up to the car. Press F or tap Ente
 
 export function getMission(world, mode, id) {
   const worldInfo = WORLDS[world];
+  if (mode==='free' && worldInfo.link && id==='bridge') {
+    const south=worldInfo.residential;
+    return {...modeInfo.free, name:'Cascade Bridge',spawn:south ? {x:-2.55,z:203,angle:Math.PI} : {x:2.55,z:-551,angle:0},
+      desc:'Enter the car and go straight across the river to '+(south?'Downtown':'Willow Park')+'.'};
+  }
   const mission = mode === 'free'
     ? free
     : missions[world === 'willow' ? 'downtown' : world][id];

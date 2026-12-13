@@ -1,5 +1,11 @@
 # Roadcraft changelog
 
+## Unreleased · Cascade Bridge
+
+- Linked Downtown and Willow Park with a 986 m crossing, river, waterfalls, textured sidewalks and a Free roam starting point at either approach.
+- Added the textured Casual Walker driver with blended walking and idle animation, plus click-to-capture free look.
+- Added falling streetlights and traffic signals, a BUSTED screen and automatic restart on high-speed impact.
+
 ## Unreleased · Walk and drive
 
 - Start Free roam on foot, orbit the character or car, and press F to enter and leave a stationary vehicle.

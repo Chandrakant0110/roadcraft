@@ -17,7 +17,7 @@ function clear(sim,x,z) {
     const probe=highwayPosition(x,z);
     if (probe.distance<2 || probe.distance>highwayLength-2 || Math.abs(probe.offset)<medianWidth+.34 || Math.abs(probe.offset)>highwayShoulder-.34) return false;
   } else {
-    const b=sim.world.bounds;
+    const b=sim.world.travelBounds ?? sim.world.bounds;
     if (x<b.left+.3 || x>b.right-.3 || z<b.top+.3 || z>b.bottom-.3) return false;
     for (const s of sim.solids) {
       if (s.hit) continue;

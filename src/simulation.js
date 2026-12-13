@@ -169,6 +169,10 @@ export class Simulation {
     Object.assign(this.car, this.mission.spawn, { speed: 0, slip: 0, steer: 0, acceleration: 0 });
     this.driver = new Driver(this);
     this.people = peopleFor(this.world,this.crossings);
+    if (this.world.link) {
+      const offset=this.world.link.offset;
+      this.people.push(...peopleFor(this.world,[]).map(p=>({...p,base:p.base+offset,z:p.z+offset})));
+    }
     this.nearby = [];
     movePeople(this,0);
     for (const [index, driver] of this.traffic.entries()) {
@@ -183,6 +187,9 @@ export class Simulation {
       driver.enabled = !coast || driver.harborTurn || driver.axis === 'z' && driver.lane < this.world.bounds.right;
       driver.along = driver.harborTurn && driver.start > turnStart
         ? this.world.bounds.left + 16 : driver.start;
+      if (this.world.link && this.missionId==='bridge' && index<5) {
+        driver.along=this.world.link.center+(index-2)*180;
+      }
       driver.speed = driver.cruise;
       place(driver);
     }
@@ -281,7 +288,8 @@ export class Simulation {
       }
       driver.speed = lerp(driver.speed, target, 1 - Math.exp(-dt * (target < driver.speed ? 5.5 : 2)));
       driver.along += driver.speed * dt * driver.direction;
-      const { bounds } = this.world;
+      const bounds = driver.axis==='z' && Math.abs(driver.lane)<6 && this.world.link
+        ? this.world.travelBounds : this.world.bounds;
       const low = driver.axis === 'z' ? bounds.top : bounds.left;
       const high = driver.harborTurn ? bounds.bottom - driver.lane - turnRadius + turnEnd
         : driver.axis === 'z' ? bounds.bottom : bounds.right;
@@ -364,7 +372,7 @@ export class Simulation {
       car.speed -= Math.sign(car.speed) * drag;
     }
 
-    const turn = clamp((input.wheel || 0) + Number(right) - Number(left), -1, 1);
+    const turn = clamp((input.wheel || 0) + Number(!!right) - Number(!!left), -1, 1);
     const maxSteer = spec.agility * Math.min(.58, Math.atan(32 * spec.wheelbase / Math.max(1, pace * pace)));
     car.steer = lerp(car.steer, turn * maxSteer, 1 - Math.exp(-dt * (turn ? 10 : 16)));
     this.gear = car.speed < -.14 ? 'R' : car.speed > .14 || accelerate ? 'D' : 'N';
@@ -379,7 +387,7 @@ export class Simulation {
     const x = car.x + (Math.sin(angle) * car.speed + Math.cos(angle) * car.slip) * dt;
     const z = car.z + (-Math.cos(angle) * car.speed + Math.sin(angle) * car.slip) * dt;
     let obstacle = this.world.expressway ? expresswayObstacle(x, z, angle, spec)
-      : blocked(x, z, angle, this.solids, this.world.bounds, spec);
+      : blocked(x, z, angle, this.solids, this.world.travelBounds ?? this.world.bounds, spec);
     const pose = { x, z, angle };
     const vehicle = this.traffic.find(driver => {
       if (!driver.enabled || !contact(pose, driver, spec)) return false;

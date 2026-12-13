@@ -64,13 +64,20 @@ function drawMap(ctx, sim) {
     }
   } else {
     ctx.lineWidth = 8;
-    for (let x = sim.world.west; x <= sim.world.lastStreet; x += BLOCK) {
-      ctx.moveTo(x, sim.world.north);
-      ctx.lineTo(x, sim.world.south);
+    const link=sim.world.link;
+    if (link) {
+      ctx.moveTo(0,link.center-link.length/2);
+      ctx.lineTo(0,link.center+link.length/2);
     }
-    for (let z = sim.world.north; z <= sim.world.south; z += BLOCK) {
-      ctx.moveTo(sim.world.west, z);
-      ctx.lineTo(sim.world.lastStreet, z);
+    for (const offset of link ? [0,link.offset] : [0]) {
+      for (let x = sim.world.west; x <= sim.world.lastStreet; x += BLOCK) {
+        ctx.moveTo(x, sim.world.north+offset);
+        ctx.lineTo(x, sim.world.south+offset);
+      }
+      for (let z = sim.world.north; z <= sim.world.south; z += BLOCK) {
+        ctx.moveTo(sim.world.west, z+offset);
+        ctx.lineTo(sim.world.lastStreet, z+offset);
+      }
     }
   }
   ctx.stroke();
@@ -214,19 +221,20 @@ function setup() {
       pitch=clamp(pitch+dy,-.28,.85);
     }
   }
-  let lockFailed=false;
-  document.addEventListener('pointerlockerror',()=>{lockFailed=true;});
+  let retryLockAt=0;
+  const lockFailed=()=>{retryLockAt=performance.now()+1200;};
+  document.addEventListener('pointerlockerror',lockFailed);
   document.addEventListener('pointerlockchange',()=>{
     drag=null;
     if (document.pointerLockElement===gl && sim.state!=='running') document.exitPointerLock();
   });
   gl.onpointerdown=e=>{
     if (sim.state!=='running' || drag || e.button!==0) return;
-    if (e.pointerType==='mouse' && gl.requestPointerLock && !lockFailed) {
+    if (e.pointerType==='mouse' && gl.requestPointerLock && performance.now()>=retryLockAt) {
       if (document.pointerLockElement===gl) document.exitPointerLock();
       else {
-        try { gl.requestPointerLock()?.catch(()=>{lockFailed=true;}); }
-        catch { lockFailed=true; }
+        try { gl.requestPointerLock()?.catch(lockFailed); }
+        catch { lockFailed(); }
       }
       return;
     }
@@ -396,6 +404,7 @@ function setup() {
 
   function reset(mode = sim.mode, world = sim.worldId, vehicle = sim.vehicleId) {
     if (!supportsMode(world, mode)) mode = 'drive';
+    if (!WORLDS[world].link) selectedMissions.free='free';
     sim.reset(mode, selectedMissions[mode], world, vehicle);
     if (mode==='free' && sim.driver.placeBeside()) sim.rpm=0;
     centerCamera();
@@ -417,11 +426,12 @@ function setup() {
     applyTune();
     ui.mapCredit.hidden = !sim.world.expressway;
     setText(ui.mapHeading, sim.world.expressway ? 'ME-2' : 'N');
-    const showPicker = mode !== 'free';
+    const showPicker = mode !== 'free' || !!sim.world.link;
     ui.missionPicker.hidden = !showPicker;
     ui.missionName.classList.toggle('sr-only', showPicker);
     if (showPicker) {
-      ui.mission.replaceChildren(...MODE_MISSIONS[mode].map(id => {
+      const choices=mode==='free'?['free','bridge']:MODE_MISSIONS[mode];
+      ui.mission.replaceChildren(...choices.map(id => {
         const option = new Option(getMission(sim.worldId, mode, id).name, id);
         option.selected = id === sim.missionId;
         return option;
@@ -709,7 +719,7 @@ function setup() {
       rendered = 0;
       setText(fps, 'FPS —');
     }
-    if (running || needsRender) {
+    if (running || needsRender || restartAt) {
       const { car } = sim;
       const surface = groundHeight(sim.world, car.x, car.z);
       elevation = THREE.MathUtils.lerp(elevation, surface, 1 - Math.exp(-dt * 10));
@@ -729,7 +739,8 @@ function setup() {
       if (sky?.image?.width) scene.background = sky;
       animateStreet(sim,player,trafficModels);
       const focus=sim.driver.outside ? sim.driver : car;
-      city.update(focus.x, focus.z, sim.seconds, sim.driver.outside ? sim.driver.yaw : car.angle);
+      const sceneTime=sim.seconds+(restartAt ? Math.max(0,now-restartAt+2100)/1000 : 0);
+      city.update(focus.x, focus.z, sceneTime, sim.driver.outside ? sim.driver.yaw : car.angle);
       updateCamera(dt);
       reflections.update(car.x, car.z, player.group, markers.group);
       renderer.render(scene, camera);

@@ -14,7 +14,7 @@ for(const id in VEHICLES){
   assert.equal(Math.round(sim.car.speed*3.6),VEHICLES[id].top);
   sim.update(.01,{...gas,right:true});
   assert(sim.car.slip<0);
-  sim.car.z=sim.world.bounds.top+sim.vehicle.length/2+.1;
+  sim.car.z=sim.world.travelBounds.top+sim.vehicle.length/2+.1;
   sim.update(.01,gas);
   assert(sim.car.speed<0 && sim.impact>0);
 }
@@ -125,3 +125,15 @@ for(const kind of ['tree','pole']){
   for(let i=0;i<45;i++) hit.update(.01,gas);
   assert.equal(hit.car.z<22,kind==='pole');
 }
+
+for(const world of ['downtown','willow']){
+  const crossing=new Simulation([],()=>{});
+  crossing.reset('free','bridge',world,'hatch');
+  crossing.traffic=[];
+  crossing.play();
+  const start=crossing.car.z;
+  for(let i=0;i<4000&&Math.abs(crossing.car.z-start)<1050;i++) crossing.update(.01,gas);
+  assert(Math.abs(crossing.car.z-start)>=1050);
+  assert.equal(crossing.state,'running');
+}
+console.log('Breakable poles, high-speed impacts and both bridge approaches passed');

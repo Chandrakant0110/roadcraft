@@ -34,9 +34,15 @@ Start a drive from the menu. During a run, select Menu or press Esc to pause and
 
 With Playwright and Chromium installed, run `node tests/browser.cjs` from the project root to check the menu, audio signal, all worlds and multi-touch steering. Optionally set CHROME_PATH to a local Chrome executable.
 
+## Cascade Bridge
+
+In Downtown or Willow Park choose **Free roam → Cascade Bridge** to start by the river. Drive straight for 986 m between the two city grids. The same road is open from the regular spawn on the central avenue, north from Downtown and south from Willow Park. Harborfront and ME-2 remain separate.
+
+Streetlights and traffic signals fall on contact. Trees stay fixed. Hitting a solid obstacle, pole or traffic at 120 km/h or more triggers BUSTED and automatically restarts the current run after 2.1 seconds with the driver seated.
+
 ## Walking and vehicle access
 
-Free roam starts on foot beside the selected vehicle. Walk with WASD or the arrows and hold Shift to run. Drag on the scene to orbit while walking or driving. Use Center view to return. Press F or tap Enter car near a front door. Wait for the door to close and the engine to catch, then accelerate. Stop and use F or Exit car to get out. Drive and Park start seated. Mission timers continue on foot.
+Free roam starts on foot beside the selected vehicle. Walk with WASD or the arrows and hold Shift to run. Click the scene once and move the mouse to look around on foot or in the car. Click again or press Esc to release the cursor. Touch and browsers without pointer lock use swipe or drag. Use Center view to return. Press F or tap Enter car near a front door. Wait for the door to close and the engine to catch, then accelerate. Stop and use F or Exit car to get out. Drive and Park start seated. Mission timers continue on foot.
 
 In Settings & controls, choose a wheel or arrow pair on either side of the phone. Gas and Brake move to the opposite side. The layout is stored locally. On foot, use the direction pad and swipe to turn the camera.
 

@@ -1,7 +1,8 @@
 import { treeShapes, foliage } from './trees.js';
 import * as THREE from 'three';
 
-import { BLOCK, ROAD } from './content.js';
+import { cascade } from './cascade.js';
+import { BLOCK, ROAD, WORLDS } from './content.js';
 import { outdoorLight } from './lighting.js';
 import { asphaltMaterial, asphaltTile, concreteMaterial } from './surfaces.js';
 
@@ -63,18 +64,18 @@ function batchGeometry(scene, materials = surfaces) {
   const color = new THREE.Color();
 
   return {
-    put(x, y, z, width, height, depth, tint, shape = 'box', shadow = false, angle = 0, surface = 'basic', post) {
+    put(x, y, z, width, height, depth, tint, shape = 'box', shadow = false, angle = 0, surface = 'basic', post, pitch=0) {
       const key = shape + (shadow ? '-shadow' : '') + surface;
       if (!batches.has(key)) batches.set(key, { shape, shadow, surface, parts: [] });
-      batches.get(key).parts.push([x, y, z, width, height, depth, tint, angle, post]);
+      batches.get(key).parts.push([x, y, z, width, height, depth, tint, angle, post,pitch]);
     },
     finish() {
       for (const { shape, shadow, surface, parts } of batches.values()) {
         const mesh = new THREE.InstancedMesh(geometries[shape], materials[surface], parts.length);
-        for (const [index, [x, y, z, sx, sy, sz, tint, angle, post]] of parts.entries()) {
+        for (const [index, [x, y, z, sx, sy, sz, tint, angle, post,pitch]] of parts.entries()) {
           scratch.position.set(x, y, z);
           scratch.scale.set(sx, sy, sz);
-          scratch.rotation.y = angle;
+          scratch.rotation.set(pitch,angle,0);
           scratch.updateMatrix();
           mesh.setMatrixAt(index, scratch.matrix);
           post?.parts.push({mesh,index,base:scratch.matrix.clone()});
@@ -297,7 +298,7 @@ function blocks(scene, solids, world, materials) {
       const { put, finish } = batchGeometry(section, materials);
       const cx = x + BLOCK / 2;
       const cz = z + BLOCK / 2;
-      put(cx, .055, cz, BLOCK - ROAD * 2, .25, BLOCK - ROAD * 2, 0xc2bda9);
+      put(cx, .055, cz, BLOCK - ROAD * 2, .25, BLOCK - ROAD * 2, 0xc2bda9,'box',false,0,'facade');
       for (const offset of [-1, 1]) {
         put(cx + offset * 21.45, .189, cz, .20, .042, 43.3, 0xd8d0b6);
         put(cx, .189, cz + offset * 21.45, 43.3, .042, .20, 0xd8d0b6);
@@ -370,7 +371,7 @@ function warehouse(put, solids, x, z, color) {
   }
 }
 
-function harbor(scene, world, resources) {
+function harbor(scene, world, resources, solids) {
   const { put, finish } = batchGeometry(scene);
   const coast = world.coastline;
   put(8.98, .06, -58, 4.35, .29, 376, 0xc6c1b5);
@@ -383,7 +384,7 @@ function harbor(scene, world, resources) {
     put(8.71, .207, z, 3.55, .013, .055, 0x9d9b91);
   }
   for (let z = -218; z < 118; z += 22) {
-    lamp(put, 7.4, z, 1);
+    breakable(put, solids, lamp, 7.4, z, 1);
     put(9.77, .53, z + 7, .53, .15, 2.28, 0x886b4e);
     put(10.01, .76, z + 7, .12, .46, 2.28, 0x886b4e);
   }
@@ -482,8 +483,28 @@ export function createCity(scene, world, maps = {}) {
   streets(put, world);
   finish();
   blocks(layer, solids, world, materials);
+  let far, water;
+  if (world.link) {
+    far=new THREE.Group();
+    far.position.z=world.link.offset;
+    layer.add(far);
+    const other=WORLDS[world.link.to];
+    const roads=batchGeometry(far);
+    asphalt(far,other,resources,maps);
+    streets(roads.put,other);
+    roads.finish();
+    const obstacles=[];
+    blocks(far,obstacles,other,materials);
+    for (const item of obstacles) {
+      item.z+=far.position.z;
+      solids.push(item);
+    }
+    const span=batchGeometry(layer,materials);
+    water=cascade(layer,span.put,solids,world.link,resources,maps);
+    span.finish();
+  }
+  const animate = world.coastline ? harbor(layer, world, resources, solids) : null;
   const posts=solids.filter(item=>item.kind==='pole');
-  const animate = world.coastline ? harbor(layer, world, resources) : null;
 
   return {
     solids,
@@ -491,6 +512,15 @@ export function createCity(scene, world, maps = {}) {
       for (const section of layer.children) {
         const center = section.userData.center;
         if (center) section.visible = Math.hypot(x-center[0],z-center[1]) < world.fogFar + 32;
+      }
+      if (far) {
+        const local=z-far.position.z;
+        far.visible=local>world.north-260 && local<world.south+260;
+        if (far.visible) for (const section of far.children) {
+          const center=section.userData.center;
+          if (center) section.visible=Math.hypot(x-center[0],local-center[1])<world.fogFar+32;
+        }
+        water(seconds);
       }
       animatePosts(posts,seconds);
       sun.update(x, z, heading);
