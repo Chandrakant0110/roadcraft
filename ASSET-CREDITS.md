@@ -40,3 +40,6 @@ Oak leaf texture from [EZ-Tree](https://github.com/dgreenheck/ez-tree/tree/main/
 
 ## Door, starter and exhaust audio
 Synthesized with Patrick Sun's [GTA-Times-Square sound generators](https://github.com/pattssun/GTA-Times-Square/blob/main/src/audio/oneshots.js), © 2026 Patrick Sun, [MIT](src/furia/LICENSE). Door open, door close, engine start and engine cycles were rendered to mono PCM16 at 24 kHz for offline playback. Roadcraft varies the exhaust layer with engine speed and load.
+
+## Player character
+[Casual Walker v1](https://tevy.dev/models/casual-walker) by tevy, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Roadcraft unpacks the LOD0 mesh, transcodes the three material maps to PNG, uses the idle and walk clips and poses the same rig in the vehicle.

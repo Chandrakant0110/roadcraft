@@ -98,13 +98,15 @@ export class Driver {
     }
     sim.rpm=0;
     const f=Number(!!input.accelerate)-Number(!!input.brake), r=Number(!!input.right)-Number(!!input.left);
-    const step=dt*(input.run?5.6:3.1)/Math.max(1,Math.hypot(f,r));
+    const step=dt*(input.run?3.95:1.65)/Math.max(1,Math.hypot(f,r));
     const dx=step*(Math.sin(this.yaw)*f+Math.cos(this.yaw)*r);
     const dz=step*(-Math.cos(this.yaw)*f+Math.sin(this.yaw)*r);
     const x=this.x,z=this.z;
     if (dx && clear(sim,x+dx,z)) this.x+=dx;
     if (dz && clear(sim,this.x,z+dz)) this.z+=dz;
     const moved=Math.hypot(this.x-x,this.z-z);
+    this.moving=moved>.0001;
+    this.running=this.moving && input.run;
     if (moved) this.facing=Math.atan2(this.x-x,z-this.z);
     this.step+=moved*4.4;
     this.stride=moved ? Math.sin(this.step) : 0;

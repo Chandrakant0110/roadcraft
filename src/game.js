@@ -203,14 +203,9 @@ function setup() {
   }
   interact.onclick=useVehicle;
   center.onclick=centerCamera;
-  gl.onpointerdown=e=>{
-    if (sim.state!=='running' || drag || e.button!==0) return;
-    gl.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
-  };
-  gl.onpointermove=e=>{
-    if (drag?.id!==e.pointerId) return;
-    const dx=(e.clientX-drag.x)*.007, dy=(e.clientY-drag.y)*.005;
+  function look(dx,dy) {
+    dx*=.005;
+    dy*=.005;
     if (sim.driver.outside) {
       sim.driver.yaw+=dx;
       sim.driver.pitch=clamp(sim.driver.pitch+dy,-.22,.78);
@@ -218,6 +213,32 @@ function setup() {
       orbit+=dx;
       pitch=clamp(pitch+dy,-.28,.85);
     }
+  }
+  let lockFailed=false;
+  document.addEventListener('pointerlockerror',()=>{lockFailed=true;});
+  document.addEventListener('pointerlockchange',()=>{
+    drag=null;
+    if (document.pointerLockElement===gl && sim.state!=='running') document.exitPointerLock();
+  });
+  gl.onpointerdown=e=>{
+    if (sim.state!=='running' || drag || e.button!==0) return;
+    if (e.pointerType==='mouse' && gl.requestPointerLock && !lockFailed) {
+      if (document.pointerLockElement===gl) document.exitPointerLock();
+      else {
+        try { gl.requestPointerLock()?.catch(()=>{lockFailed=true;}); }
+        catch { lockFailed=true; }
+      }
+      return;
+    }
+    gl.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  };
+  document.addEventListener('mousemove',e=>{
+    if (document.pointerLockElement===gl && sim.state==='running') look(e.movementX,e.movementY);
+  });
+  gl.onpointermove=e=>{
+    if (drag?.id!==e.pointerId) return;
+    look((e.clientX-drag.x)*1.4,e.clientY-drag.y);
     drag.x=e.clientX;
     drag.y=e.clientY;
   };
@@ -299,6 +320,7 @@ function setup() {
       ui.viewport.classList.toggle('in-menu',!menu.hidden);
       byId('menu-state').textContent=state==='ready' ? 'MAIN MENU' : statuses[state].toUpperCase();
       if (state!=='running') {
+        if (document.pointerLockElement===gl) document.exitPointerLock();
         clearInput();
         menu.scrollTop=0;
         audio.update(sim);
@@ -547,6 +569,7 @@ function setup() {
     if (event.code === 'KeyC') cycleCamera();
     if (event.code === 'KeyR') { reset(); toggleDrive(); }
     if (event.code === 'Escape') {
+      if (document.pointerLockElement===gl) { document.exitPointerLock(); return; }
       if (isFullscreen()) {
         event.preventDefault();
         toggleFullscreen();

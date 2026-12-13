@@ -1,3 +1,4 @@
+import { createAvatar } from './avatar.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -44,7 +45,7 @@ export function streetLife(scene, maps, repaint) {
   const loader = new GLTFLoader();
   const walkers = [];
   const seats = [];
-  let avatar;
+  const avatar=createAvatar(scene,repaint);
   const drivers = new WeakMap();
   function occupy(group,id,index) {
     if (!seats.length || drivers.has(group)) return;
@@ -60,16 +61,6 @@ export function streetLife(scene, maps, repaint) {
     const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
     loader.parse(bytes.buffer, '', ({scene:person}) => {
       seats.push(seated(person));
-      if (!avatar) {
-        const model=clone(person), bones={};
-        model.traverse(part=>{
-          if (part.isBone) bones[part.name]=part;
-          if (part.isMesh) part.castShadow=true;
-        });
-        model.visible=false;
-        scene.add(model);
-        avatar={model,bones};
-      }
       for (let i=0;i<5;i++) {
         const model = clone(person);
         const bones = {};
@@ -103,19 +94,8 @@ export function streetLife(scene, maps, repaint) {
   }
 
   return (sim,player,traffic) => {
-    occupy(player.group,sim.vehicleId,0);
-    const driver=sim.driver;
-    const seat=drivers.get(player.group);
-    if (seat) seat.visible=!driver.outside;
-    player.openDoor?.(driver.door,driver.side);
-    if (avatar) {
-      avatar.model.visible=driver.outside;
-      if (driver.outside) {
-        walk(avatar,driver.x,driver.z,Math.PI-driver.facing,driver.stride,
-          groundHeight(sim.world,driver.x,driver.z)+.02);
-        avatar.bones.spine1.rotation.x=driver.transition ? .4 : 0;
-      }
-    }
+    avatar(sim,player.group);
+    player.openDoor?.(sim.driver.door,sim.driver.side);
     traffic.forEach(({group},i) => {
       if (group.visible) occupy(group,sim.traffic[i].id,i);
     });

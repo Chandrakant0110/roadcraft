@@ -102,7 +102,7 @@ for (const world of ['downtown','willow','harbor','samruddhi']) {
   wait(140);
   assert(test.driver.outside && !test.driver.transition);
   assert.deepEqual(sounds.splice(0),['car_door_open','car_door_close']);
-  for(let i=0;i<140;i++)test.update(.01,gas);
+  for(let i=0;i<245;i++)test.update(.01,gas);
   assert(test.driver.distance>3);
   test.driver.toggle();
   assert(!test.driver.transition);

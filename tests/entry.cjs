@@ -50,14 +50,14 @@ for(const mobile of [false,true]){
      await p.waitForSelector('#viewport.walking');
      await p.waitForTimeout(300);
      await shot(id+'walk');
-     await p.mouse.move(420,330);await p.mouse.down();await p.mouse.move(575,341);await p.mouse.up();
+     await p.mouse.move(420,330);await p.mouse.click(420,330);await p.waitForFunction(()=>!!document.pointerLockElement);await p.mouse.move(575,341);await p.waitForTimeout(300);await p.evaluate(()=>document.exitPointerLock());
      await p.waitForSelector('#center-view');
      await p.keyboard.press('f');
      await p.waitForSelector('#viewport.switching');
      await p.waitForTimeout(410);
      await shot(id+'door');
      await p.waitForSelector('#viewport:not(.walking):not(.switching)');
-     await p.mouse.move(420,330);await p.mouse.down();await p.mouse.move(640,330);await p.mouse.up();
+     await p.mouse.move(420,330);await p.mouse.click(420,330);await p.waitForFunction(()=>!!document.pointerLockElement);await p.mouse.move(640,330);await p.waitForTimeout(300);await p.evaluate(()=>document.exitPointerLock());
      await p.waitForSelector('#center-view');
      await p.waitForTimeout(500);await shot(id+'look');
      await p.keyboard.press('f');

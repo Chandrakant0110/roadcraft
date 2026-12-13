@@ -84,7 +84,7 @@ const modeInfo = {
   park: { ready: 'Ready to park', action: 'Start parking', route: 'Parking bay' },
   free: { ready: 'Ready to explore', action: 'Start exploring', route: 'Distance driven' },
 };
-const free = { name: 'Free roam', desc: 'Walk up to the car. Press F or tap Enter car. Drag to look around.' };
+const free = { name: 'Free roam', desc: 'Walk up to the car. Press F or tap Enter car. Click to look around or swipe on touch.' };
 
 export function getMission(world, mode, id) {
   const worldInfo = WORLDS[world];
