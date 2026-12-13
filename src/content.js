@@ -84,7 +84,9 @@ const free = { name: 'Free roam', desc: 'Explore the district at your own pace.'
 
 export function getMission(world, mode, id) {
   const worldInfo = WORLDS[world];
-  const mission = mode === 'free' ? free : missions[world][id];
+  const mission = mode === 'free'
+    ? (worldInfo.expressway ? free : { ...free, desc: 'Smash timber barriers along the curb. Explore with unlimited condition.' })
+    : missions[world][id];
   return { spawn: worldInfo.start, ...modeInfo[mode], ...mission };
 }
 

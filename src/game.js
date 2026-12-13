@@ -596,7 +596,9 @@ function setup() {
       position.set(car.x - forwardX * 8, 19, car.z - forwardZ * 8);
       lookingAt.set(car.x + forwardX * 3.5, 0, car.z + forwardZ * 3.5);
     }
-    const blend = snap || reducedMotion.matches ? 1 : 1 - Math.exp(-dt * (view === 1 ? 15 : 8));
+    // Shorten camera lag at high speed, especially in hood view.
+    const follow = (view === 1 ? 15 : 8) + Math.abs(car.speed) * (view === 1 ? .95 : .19);
+    const blend = snap || reducedMotion.matches ? 1 : 1 - Math.exp(-dt * follow);
     camera.position.lerp(position, blend);
     cameraFocus.lerp(lookingAt, blend);
     if (!reducedMotion.matches && sim.impact > .01) {
@@ -637,6 +639,8 @@ function setup() {
         markers.show(sim.target(), sim.mission.bay);
         previousCheckpoint = sim.checkpoint;
       }
+      const sky = sim.world.coastline ? surfaceMaps.sunsetSkyColor : surfaceMaps.daySkyColor;
+      if (sky?.image?.width) scene.background = sky;
       animateStreet(sim);
       city.update(car.x, car.z, sim.seconds, car.angle);
       updateCamera(dt);

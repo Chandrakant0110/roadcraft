@@ -8,6 +8,10 @@ export function loadSurfaceMaps(repaint) {
   return Object.fromEntries(Object.entries(sources).map(([name, uri]) => {
     const texture = loader.load(uri, repaint);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    if (name.endsWith('SkyColor')) {
+      texture.mapping = THREE.EquirectangularReflectionMapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+    }
     texture.anisotropy = 8;
     if (name.endsWith('Color')) texture.colorSpace = THREE.SRGBColorSpace;
     return [name, texture];
