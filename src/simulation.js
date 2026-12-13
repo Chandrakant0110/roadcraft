@@ -1,3 +1,4 @@
+import { peopleFor, movePeople } from './people.js';
 import { fleet } from './fleet.js';
 import { BLOCK, clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, VEHICLES, WORLDS } from './content.js';
 import { highwayLength, highwayPoint, highwayPosition, highwayShoulder, medianWidth } from './expressway-route.js';
@@ -153,6 +154,9 @@ export class Simulation {
     this.braking = false;
     this.reverseDelay = 0;
     Object.assign(this.car, this.mission.spawn, { speed: 0, slip: 0, steer: 0, acceleration: 0 });
+    this.people = peopleFor(this.world,this.crossings);
+    this.nearby = [];
+    movePeople(this,0);
     for (const [index, driver] of this.traffic.entries()) {
       if (this.world.expressway) {
         const [lane, flow, progress, cruise] = highwayDrivers[index];
@@ -364,6 +368,7 @@ export class Simulation {
       car.angle = angle;
     }
 
+    movePeople(this,dt);
     car.acceleration = clamp((car.speed - priorSpeed) / dt, -22, 12);
     const speed = Math.abs(car.speed);
     const ratio = speed < 5.9 ? 655 : speed < 11.6 ? 403 : speed < 18.2 ? 271 : speed < 26 ? 208 : speed < 38 ? 137 : speed < 52 ? 99 : 67;

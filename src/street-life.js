@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { BLOCK, VEHICLES } from './content.js';
+import { VEHICLES } from './content.js';
 
 // Pose shared GLBs once for seats, then reuse their static skinned geometry.
 function seated(person) {
@@ -96,29 +96,28 @@ export function streetLife(scene, maps, repaint) {
     traffic.forEach(({group},i) => {
       if (group.visible) occupy(group,sim.traffic[i].id,i);
     });
-    const {world,car,seconds:t} = sim;
-    let n=0;
-    if (!world.expressway) {
-      for (const c of sim.crossings) {
-        if (n>=walkers.length || Math.hypot(c.x-car.x,c.z-car.z)>74) continue;
-        const curb = Math.abs(c.offset)>6.8;
-        walk(walkers[n++],c.x,c.z+c.offset,c.direction<0 ? Math.PI : 0,
-          Math.abs(c.offset)<8 ? Math.sin(c.offset*4.8) : 0,curb ? .19 : .01);
-      }
-      const cx = Math.round(car.x/BLOCK)*BLOCK;
-      const cz = Math.round(car.z/BLOCK)*BLOCK;
-      for (const dx of [0,-BLOCK,BLOCK]) for (const dz of [0,-BLOCK,BLOCK]) {
-        const z = cz+dz;
-        if (z < world.north || z >= world.south) continue;
-        for (const side of [-1,1]) {
-          const x = cx+dx+side*7.73;
-          if (x <= world.west || x >= world.lastStreet || Math.hypot(x-car.x,z+29-car.z)>70 || n>=walkers.length) continue;
-          const phase = (t*1.25 + Math.abs(z*.39+x*.83) + (side>0?35:2))%68;
-          walk(walkers[n++],x,z+12+Math.min(phase,68-phase),phase<34 ? 0 : Math.PI,Math.sin(phase*4.8),.19);
-        }
+    const {car,seconds:t} = sim;
+    // Keep the same character through the impact, fall and recovery.
+    const visible = sim.nearby.slice(0,walkers.length);
+    for (const w of walkers) {
+      if (!visible.includes(w.person)) {
+        w.person=null;
+        w.model.visible=false;
       }
     }
-    for (;n<walkers.length;n++) walkers[n].model.visible = false;
+    for (const p of visible) {
+      const w=walkers.find(w=>w.person===p) ?? walkers.find(w=>!w.person);
+      w.person=p;
+      walk(w,p.x,p.z,p.heading,p.stride,p.y+(p.lift||0));
+      const fall=p.fall||0;
+      w.model.rotation.order='YXZ';
+      w.model.rotation.x=fall*1.51;
+      w.model.position.y+=fall*.22;
+      w.bones.upperarmL.rotation.z=fall*1.18;
+      w.bones.upperarmR.rotation.z=-fall*1.18;
+      w.bones.shinL.rotation.x+=fall*.6;
+      w.bones.thighR.rotation.x-=fall*.4;
+    }
     for (let i=0;i<Math.max(pool.length,sim.barriers.length);i++) {
       const group = pool[i] ??= makeBarrier();
       const item = sim.barriers[i];

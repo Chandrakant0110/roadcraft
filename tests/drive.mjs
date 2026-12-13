@@ -58,3 +58,18 @@ cross.seconds=15;
 for(let i=0;i<130;i++) cross.update(.01,gas);
 assert(traffic.x > -8);
 console.log('Crosswalk stop and restart passed');
+for (const direction of [-1,1]) {
+  const sim=new Simulation([],()=>{});
+  sim.traffic=[];
+  sim.play();
+  const p=sim.people.find(p=>p.c && p.c.x===-8 && p.c.z===0);
+  Object.assign(sim.car,{x:p.x,z:p.z+direction*2.2,speed:direction*6});
+  sim.update(.01,{...gas,accelerate:false});
+  assert(p.hit && Math.abs(sim.car.speed)<4);
+  sim.car.speed=0;
+  for(let i=0;i<25;i++)sim.update(.01,{...gas,accelerate:false});
+  assert(p.lift>0 && p.fall>0);
+  for(let i=0;i<260;i++)sim.update(.01,{...gas,accelerate:false});
+  assert(!p.hit && p.fall===0);
+}
+console.log('Forward and reverse pedestrian response passed');
