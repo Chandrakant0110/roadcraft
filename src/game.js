@@ -609,6 +609,8 @@ function setup() {
     snap = false;
   }
 
+  const fps = byId('fps');
+  let sampleStart = 0, rendered = 0;
   function frame(now) {
     if (stopFrames) return;
     const dt = clamp((now - previousFrame) / 1000, 0, .10);
@@ -623,6 +625,11 @@ function setup() {
       for (let index = 0; index < steps; index++) sim.update(dt / steps, input);
     }
 
+    if (!running) {
+      sampleStart = 0;
+      rendered = 0;
+      setText(fps, 'FPS —');
+    }
     if (running || needsRender) {
       const { car } = sim;
       const surface = groundHeight(sim.world, car.x, car.z);
@@ -646,6 +653,15 @@ function setup() {
       updateCamera(dt);
       reflections.update(car.x, car.z, player.group, markers.group);
       renderer.render(scene, camera);
+      if (running) {
+        if (!sampleStart) sampleStart = now;
+        else rendered++;
+        if (now - sampleStart >= 500) {
+          setText(fps, 'FPS ' + Math.round(rendered * 1000 / (now - sampleStart)));
+          sampleStart = now;
+          rendered = 0;
+        }
+      }
       needsRender = false;
     }
     updateHud();

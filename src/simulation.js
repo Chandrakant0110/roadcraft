@@ -142,6 +142,7 @@ export class Simulation {
     this.gear = 'N';
     this.rpm = 850;
     this.braking = false;
+    this.reverseDelay = 0;
     Object.assign(this.car, this.mission.spawn, { speed: 0, slip: 0, steer: 0, acceleration: 0 });
     for (const [index, driver] of this.traffic.entries()) {
       if (this.world.expressway) {
@@ -271,23 +272,33 @@ export class Simulation {
     const { accelerate, brake, hardBrake, left, right } = input;
     this.braking = hardBrake || brake && car.speed > .25 || accelerate && car.speed < -.25;
 
+    const pace = Math.abs(car.speed);
+    const brakeForce = (18 + .36 * pace) * (.85 + .015 * spec.grip);
+    if (!brake) this.reverseDelay = 0;
     if (hardBrake) {
-      car.speed = Math.sign(car.speed) * Math.max(0, Math.abs(car.speed) - 21 * dt);
-    } else if (brake && !accelerate) {
-      const change = car.speed > .2 ? 13.5 : 3.7;
-      car.speed = Math.max(-6.2, car.speed - change * dt);
+      car.speed = Math.sign(car.speed) * Math.max(0, pace - brakeForce * 1.65 * dt);
+      car.slip *= Math.exp(-14 * dt);
+    } else if (brake) {
+      if (car.speed > 0) {
+        car.speed = Math.max(0, car.speed - brakeForce * dt);
+        this.reverseDelay = .38;
+      } else if (this.reverseDelay > 0 || accelerate) {
+        this.reverseDelay -= dt;
+      } else {
+        car.speed = Math.max(-6.2, car.speed - 3.7 * dt);
+      }
     } else if (accelerate && !brake) {
       const thrust = car.speed < -.3 ? 12 : 8.6 * spec.power * (1 - .63 * clamp(car.speed / speedLimit, 0, 1));
       car.speed += thrust * dt;
       if (car.speed > speedLimit) car.speed = Math.max(speedLimit, car.speed - 11 * dt);
     } else {
-      const drag = Math.min(Math.abs(car.speed), dt * (1.10 + .15 * Math.abs(car.speed)));
+      const drag = Math.min(Math.abs(car.speed), dt * (1.85 + .19 * pace));
       car.speed -= Math.sign(car.speed) * drag;
     }
 
     const turn = Number(right) - Number(left);
-    const maxSteer = spec.agility * lerp(.58, .17, clamp(Math.abs(car.speed) / 25, 0, 1));
-    car.steer = lerp(car.steer, turn * maxSteer, 1 - Math.exp(-dt * 8));
+    const maxSteer = spec.agility * Math.min(.58, Math.atan(32 * spec.wheelbase / Math.max(1, pace * pace)));
+    car.steer = lerp(car.steer, turn * maxSteer, 1 - Math.exp(-dt * (turn ? 10 : 16)));
     this.gear = car.speed < -.14 ? 'R' : car.speed > .14 || accelerate ? 'D' : 'N';
 
     // Limit lateral acceleration at speed and retain sideways momentum as grip recovers.

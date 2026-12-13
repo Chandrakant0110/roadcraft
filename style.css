@@ -221,3 +221,7 @@ select:focus-visible { outline: 2px solid #418751; outline-offset: 2px; }
 .tune { display:flex; justify-content:space-between; margin-top:12px; font-size:.86rem; }
 .tune output { color:var(--lime); font-family:var(--mono); }
 #limit { width:100%; accent-color:var(--lime); margin:6px 0 0; cursor:pointer; }
+
+.fps { position:absolute; top:101px; left:14px; z-index:1; background:#172721ed; color:var(--lime); padding:5px 9px; border-radius:7px; font:700 .67rem var(--mono); pointer-events:none }
+@media(max-width:700px){ .fps{top:84px; left:9px} }
+@media(max-width:340px){ .touch-controls button{min-width:42px} }

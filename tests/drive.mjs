@@ -33,3 +33,16 @@ for(let i=0;i<10;i++) smash.update(.01,gas);
 assert(Number.isFinite(barrier.hit) && smash.car.speed<36 && smash.health===3);
 smash.reset();
 assert(smash.barriers.every(b=>b.hit===Infinity));
+for (const hardBrake of [false,true]) {
+  const stop = new Simulation([],()=>{});
+  stop.traffic=[];
+  stop.play();
+  stop.car.speed = 100/3.6;
+  const input = {left:false,right:false,brake:true,accelerate:true,hardBrake};
+  while (stop.car.speed>0 && stop.seconds<3) stop.update(.005,input);
+  assert.equal(stop.car.speed,0);
+  assert(stop.meters < (hardBrake ? 11 : 18));
+  console.log(hardBrake?'Hard':'Normal',stop.meters.toFixed(1),'m',stop.seconds.toFixed(2),'s');
+  for(let i=0;i<30;i++) stop.update(.01,{...input,accelerate:false});
+  assert.equal(stop.car.speed,0);
+}
