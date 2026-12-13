@@ -54,8 +54,8 @@ function batchGeometry(scene, materials = surfaces) {
 }
 
 function streets(put, world) {
-  for (let x = -116; x <= world.lastStreet; x += BLOCK) {
-    for (let z = -232; z <= 116; z += BLOCK) {
+  for (let x = world.west; x <= world.lastStreet; x += BLOCK) {
+    for (let z = world.north; z <= world.south; z += BLOCK) {
       // Crosswalks sit on the four approaches, outside the junction.
       for (let stripe = -2; stripe <= 2; stripe++) {
         for (const end of [-1, 1]) {
@@ -63,7 +63,7 @@ function streets(put, world) {
           if (x < world.lastStreet || end < 0) put(x + end * 8.0, .001, z + stripe * 1.83, 1.92, .014, .69, 0xd6d6c4);
         }
       }
-      if (z < 116) {
+      if (z < world.south) {
         for (const edge of [-1, 1]) {
           put(x + edge * 6.3, 0, z + 29, .10, .014, 37, 0xa8ad9e);
           put(x + edge * .18, 0, z + 29, .095, .016, 37, 0xd6ac5b);
@@ -83,17 +83,18 @@ function streets(put, world) {
 }
 
 function asphalt(scene, world, resources, maps) {
-  const left = -135;
-  const right = world.coastline ?? 135;
+  const left = world.west - 19;
+  const length = world.south - world.north + 41;
+  const right = world.coastline ?? world.lastStreet + 19;
   const width = right - left;
-  const geometry = new THREE.PlaneGeometry(width, 389);
+  const geometry = new THREE.PlaneGeometry(width, length);
   const uv = geometry.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width / asphaltTile, uv.getY(i) * 389 / asphaltTile);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width / asphaltTile, uv.getY(i) * length / asphaltTile);
   const material = asphaltMaterial(maps);
   resources.push(geometry, material);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set((left + right) / 2, -.009, -58);
+  mesh.position.set((left + right) / 2, -.009, (world.north + world.south) / 2);
   mesh.receiveShadow = true;
   scene.add(mesh);
 }
@@ -124,11 +125,54 @@ function signal(put, x, z, green) {
   });
 }
 
+const shops = ['KITE   COFFEE', 'NORTH   BANK', 'MANGO   MART', 'STUDIO   09', 'RUSH   AUTO', 'LUNA   HOTEL'];
+function signMaterial(name, index, resources) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = ['#a6381e','#152d37','#006855','#442641','#c84b1f','#1a374e'][index];
+  ctx.fillRect(0,0,512,96);
+  ctx.fillStyle = '#fff3cf';
+  ctx.fillRect(14,10,484,2);
+  ctx.fillRect(14,84,484,2);
+  ctx.font = 'bold 45px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(name,256,64,465);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const sign = new THREE.MeshBasicMaterial({map, toneMapped:false});
+  resources.push(map,sign);
+  return sign;
+}
+
+function tower(put, solids, x, z, height, tint) {
+  const w = 23, d = 27;
+  solids.push({x,z,halfW:14,halfD:16});
+  put(x,2,z,28,4,32,0x345369,'box',true,0,'glass');
+  put(x,4,z,29,.7,33,0xd8cbb9);
+  put(x,4+height/2,z,w,height,d,tint,'box',true,0,'glass');
+  for (let y=5;y<height+4;y+=3.5) {
+    put(x,y,z,w+.4,.38,d+.4,0x879da6);
+  }
+  for (const side of [-1,1]) {
+    for(let i=-3;i<=3;i++) {
+      put(x+side*11.65,4+height/2,z+i*4,.45,height,.45,0xc7c7ba);
+      put(x+i*3.5,4+height/2,z+side*13.65,.45,height,.45,0xb0bcb9);
+    }
+    for(let i=-2;i<=2;i++) put(x+side*14,2,z+i*7,.71,4,.71,0xd6d0be);
+  }
+  put(x,height+4,z,24,1,28,0x293948);
+  put(x,height+6,z,14,4,16,0x586676);
+  put(x,height+11,z,.28,12,.28,0x545f68,'pole');
+}
+
 function building(put, solids, random, x, z, w, d, floors, tint, streetSide, colorChoice) {
   const height = floors * 2.67 + .77;
   const trim = colorChoice === 5 ? 0x8eaaa7 : 0xe3d5b9;
   const windowTint = colorChoice === 5 ? 0x638999 : 0x68777d;
-  put(x, height / 2, z, w, height, d, tint, 'box', true, 0, 'facade');
+  put(x, height / 2, z, w, height, d, 0xffffff, 'box', true, 0, ['brick','stone','brown','facade'][colorChoice%4]);
   solids.push({ x, z, halfW: w / 2, halfD: d / 2 });
   put(x, height - .10, z, w + .29, .30, d + .29, trim);
   put(x, .37, z, w + .13, .39, d + .13, 0x918b7e);
@@ -167,16 +211,30 @@ function building(put, solids, random, x, z, w, d, floors, tint, streetSide, col
     for (let stripe = -2; stripe <= 2; stripe++) {
       put(face + streetSide * 1.30, 2.73, z + stripe * d * .128, .028, .25, d * .06, 0xead9ac);
     }
-    put(face + streetSide * .04, 3.54, z, .14, .52, d * .42, awning);
-    put(face + streetSide * .12, 3.54, z, .04, .045, d * .30, trim);
+    const shop = Math.floor(Math.abs(x*13+z*17)) % shops.length;
+    put(face + streetSide * .35, 3.32, z, 6.1, 1.07, .2, 0xffffff, 'box', false, streetSide*Math.PI/2, 'shop'+shop);
+    put(face + streetSide * .19, 1.44, z, .24, 2.54, d*.79, 0x24394a, 'box', false, 0, 'glass');
+    for (let i=-3;i<=3;i++) put(face+streetSide*.36,1.44,z+i*d*.13,.14,2.54,.10,0xd6bc95);
+    if (colorChoice%2===0) {
+      for (let i=2;i<floors;i++) {
+        const y=i*2.67+.84;
+        put(face+streetSide*.66,y,z,1.4,.18,d*.69,0xd8cbb5,'box',true);
+        put(face+streetSide*1.3,y+.53,z,.08,.91,d*.69,0x406071,'box',false,0,'glass');
+        put(face+streetSide*1.3,y+1,z,.12,.08,d*.69,0x212831);
+      }
+    }
+
   }
 }
 
 function blocks(scene, solids, world, materials) {
   const random = randomSource(world.coastline ? 8179 : 5479);
-  for (let x = -116; x < world.lastStreet; x += BLOCK) {
-    for (let z = -232; z < 116; z += BLOCK) {
-      const { put, finish } = batchGeometry(scene, materials);
+  for (let x = world.west; x < world.lastStreet; x += BLOCK) {
+    for (let z = world.north; z < world.south; z += BLOCK) {
+      const section = new THREE.Group();
+      section.userData.center = [x+29,z+29];
+      scene.add(section);
+      const { put, finish } = batchGeometry(section, materials);
       const cx = x + BLOCK / 2;
       const cz = z + BLOCK / 2;
       put(cx, .055, cz, BLOCK - ROAD * 2, .25, BLOCK - ROAD * 2, 0xc2bda9);
@@ -190,7 +248,11 @@ function blocks(scene, solids, world, materials) {
       }
 
       const districtPark = (x === 0 && z === -58) || (x === -58 && z === -116) || (x === 58 && z === 0);
-      if (districtPark) {
+      const outskirts = x < -116 || x >= 116 || z < -232 || z >= 116;
+      if (!world.coastline && ((x===-58 && z===-58) || (x===0 && z===-116) ||
+        (outskirts && random() < .73))) {
+        tower(put,solids,cx,cz,24+Math.floor(random()*17)*3.5,random()<.5?0x426579:0x345468);
+      } else if (districtPark || (outskirts && random()<.55)) {
         put(cx, .187, cz, 36, .052, 34, 0x9ba376);
         put(cx, .218, cz, 36, .03, 2.7, 0xcabd9d);
         put(cx, .218, cz, 2.7, .03, 34, 0xcabd9d);
@@ -340,6 +402,12 @@ export function createCity(scene, world, maps = {}) {
   const facade = concreteMaterial(maps);
   const resources = [facade];
   const materials = { ...surfaces, facade };
+  for (const [key,src] of Object.entries({brick:'red_brick_03',stone:'sandstone_blocks_08',brown:'brown_brick_02'})) {
+    const wall = concreteMaterial({concreteColor:maps[src+'Color']});
+    materials[key] = wall;
+    resources.push(wall);
+  }
+  shops.forEach((name,i)=>materials['shop'+i]=signMaterial(name,i,resources));
   scene.add(layer);
   const solids = [];
   const { put, finish } = batchGeometry(layer);
@@ -352,11 +420,15 @@ export function createCity(scene, world, maps = {}) {
   return {
     solids,
     update(x, z, seconds, heading) {
+      for (const section of layer.children) {
+        const center = section.userData.center;
+        if (center) section.visible = Math.hypot(x-center[0],z-center[1]) < world.fogFar + 32;
+      }
       sun.update(x, z, heading);
       animate?.(seconds);
     },
     destroy() {
-      for (const node of layer.children) if (node.isInstancedMesh) node.dispose();
+      layer.traverse(node => { if (node.isInstancedMesh) node.dispose(); });
       for (const resource of resources) resource.dispose();
       scene.remove(layer);
       sun.destroy();

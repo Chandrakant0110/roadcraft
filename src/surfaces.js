@@ -55,6 +55,7 @@ export function concreteMaterial(maps) {
         #endif
       #endif
     `);
+    if (!maps.concreteNormal) return;
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
       #ifdef USE_MAP
         vec3 aggregate = texture2D(map, vMapUv).rgb;
@@ -62,5 +63,6 @@ export function concreteMaterial(maps) {
       #endif
     `);
   };
+  material.customProgramCacheKey = () => maps.concreteNormal ? 'cement' : 'masonry';
   return material;
 }

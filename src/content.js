@@ -13,14 +13,14 @@ export const VEHICLES = {
 
 export const WORLDS = {
   downtown: {
-    bounds: { left: -122, right: 122, top: -238, bottom: 122 },
-    lastStreet: 116, start: { x: 2.55, z: 27, angle: 0 },
+    bounds: { left: -238, right: 238, top: -586, bottom: 238 },
+    west: -232, north: -580, south: 232, lastStreet: 232, start: { x: 2.55, z: 27, angle: 0 },
     sun: [-.67, .62, -.37], sunColor: 0xffe9cd, haze: 0xb7cad4,
     zenith: 0x3475aa, horizon: 0xc6d9e1, fogNear: 65, fogFar: 225,
   },
   harbor: {
     bounds: { left: -122, right: 8.8, top: -238, bottom: 122 },
-    lastStreet: 0, coastline: 11.2, start: { x: 2.55, z: 27, angle: 0 },
+    west: -116, north: -232, south: 116, lastStreet: 0, coastline: 11.2, start: { x: 2.55, z: 27, angle: 0 },
     sun: [.64, .41, -.65], sunColor: 0xffd4a4, haze: 0xd1dcdc,
     zenith: 0x487eaf, horizon: 0xe6dfce, fogNear: 84, fogFar: 258,
   },

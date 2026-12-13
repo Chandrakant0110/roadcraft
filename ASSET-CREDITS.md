@@ -21,3 +21,6 @@ Three.js is distributed under the [MIT license](THREE-LICENSE.txt).
 
 ## Orsini Furia
 The procedural car geometry in src/furia comes from [GTA-Times-Square](https://github.com/pattssun/GTA-Times-Square/tree/main/src/vehicles), © 2026 Patrick Sun, [MIT](src/furia/LICENSE). Roadcraft supplies its own materials, rig adapter and driving model.
+
+## District textures
+[Red brick 03](https://polyhaven.com/a/red_brick_03), [Brown brick 02](https://polyhaven.com/a/brown_brick_02), [Sandstone blocks 08](https://polyhaven.com/a/sandstone_blocks_08) and [Weathered brown planks](https://polyhaven.com/a/weathered_brown_planks) are Poly Haven [CC0](https://polyhaven.com/license) diffuse textures sourced through GTA-Times-Square. Resized and embedded for offline use.

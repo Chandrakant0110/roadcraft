@@ -122,12 +122,12 @@ function drawMap(ctx, sim) {
     }
   } else {
     ctx.lineWidth = 8;
-    for (let x = -116; x <= sim.world.lastStreet; x += BLOCK) {
-      ctx.moveTo(x, -232);
-      ctx.lineTo(x, 116);
+    for (let x = sim.world.west; x <= sim.world.lastStreet; x += BLOCK) {
+      ctx.moveTo(x, sim.world.north);
+      ctx.lineTo(x, sim.world.south);
     }
-    for (let z = -232; z <= 116; z += BLOCK) {
-      ctx.moveTo(-116, z);
+    for (let z = sim.world.north; z <= sim.world.south; z += BLOCK) {
+      ctx.moveTo(sim.world.west, z);
       ctx.lineTo(sim.world.lastStreet, z);
     }
   }
