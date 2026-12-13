@@ -18,3 +18,6 @@ The original GLB geometry is packed unchanged for offline loading. In the game, 
 The [Samruddhi Mahamarg line near Pimpalgaon Lendi](https://www.openstreetmap.org/way/842503434) is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The full line coordinates used by the game are available in [GeoJSON](assets/map/samruddhi.json) under that license. Roadcraft projects, rotates, and compresses the alignment for gameplay and creates its own scenery and lane geometry.
 
 Three.js is distributed under the [MIT license](THREE-LICENSE.txt).
+
+## Orsini Furia
+The procedural car geometry in src/furia comes from [GTA-Times-Square](https://github.com/pattssun/GTA-Times-Square/tree/main/src/vehicles), © 2026 Patrick Sun, [MIT](src/furia/LICENSE). Roadcraft supplies its own materials, rig adapter and driving model.

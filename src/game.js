@@ -460,7 +460,7 @@ function setup() {
     const vehicle = ui.vehicle.value;
     if (vehicle === sim.vehicleId) return;
     player.destroy();
-    player = makeCar(scene, vehicle, VEHICLES[vehicle].color, reflections.texture);
+    player = makeCar(scene, vehicle === 'furia' ? 'sedan' : vehicle, VEHICLES[vehicle].color, reflections.texture);
     reset(sim.mode, sim.worldId, vehicle);
     addDetailedVehicle(vehicle);
   });

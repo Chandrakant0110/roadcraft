@@ -1,3 +1,4 @@
+import { furia } from './furia/model.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VEHICLES } from './content.js';
@@ -33,7 +34,7 @@ function loadEncodedModel(id) {
 
 export function loadVehicleAsset(id) {
   if (!loading.has(id)) {
-    loading.set(id, loadEncodedModel(id).catch(error => {
+    loading.set(id, (id === 'furia' ? Promise.resolve().then(furia) : loadEncodedModel(id)).catch(error => {
       loading.delete(id);
       throw error;
     }));
