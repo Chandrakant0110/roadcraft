@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createCity, createMarkers } from './city.js';
 import { BLOCK, clamp, getMission, groundHeight, MODE_MISSIONS, VEHICLES, WORLDS } from './content.js';
-import { carReflections } from './lighting.js';
+import { carReflections, enableSoftSunShadows } from './lighting.js';
 import { makeCar } from './car.js';
 import { Simulation } from './simulation.js';
 
@@ -159,6 +159,7 @@ function setup() {
   const gl = document.createElement('canvas');
   const context = gl.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
   if (!context) throw new Error('WebGL 2 unavailable');
+  enableSoftSunShadows();
   const renderer = new THREE.WebGLRenderer({ canvas: gl, context });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
   renderer.shadowMap.enabled = true;
@@ -560,7 +561,7 @@ function setup() {
         markers.show(sim.target(), sim.mission.bay);
         previousCheckpoint = sim.checkpoint;
       }
-      city.update(car.x, car.z, sim.seconds);
+      city.update(car.x, car.z, sim.seconds, car.angle);
       updateCamera(dt);
       reflections.update(car.x, car.z, player.group, markers.group);
       renderer.render(scene, camera);

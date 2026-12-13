@@ -5,6 +5,46 @@ const blend = (a, b, t) => a + (b - a) * t;
 const unit = value => Math.max(0, Math.min(1, value));
 const smooth = value => value * value * (3 - 2 * value);
 
+// Filter the directional depth map with a penumbra estimated from its blockers.
+export function enableSoftSunShadows() {
+  const source = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const start = source.indexOf('#if defined( SHADOWMAP_TYPE_PCF )', source.indexOf('float getShadow('));
+  const end = source.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', start);
+  if (start < 0 || end < 0) return;
+  const filter = `#if defined( SHADOWMAP_TYPE_PCF )
+    vec2 texel = 1.0 / shadowMapSize;
+    vec2 disk[12] = vec2[12](
+      vec2(-0.52, -0.85), vec2(0.13, -0.94), vec2(0.71, -0.68),
+      vec2(0.97, -0.16), vec2(0.82, 0.53), vec2(0.32, 0.91),
+      vec2(-0.31, 0.94), vec2(-0.86, 0.51), vec2(-0.93, -0.12),
+      vec2(-0.29, -0.26), vec2(0.37, -0.21), vec2(-0.03, 0.42)
+    );
+    float blockerGap = 0.0;
+    float blockers = 0.0;
+    for (int i = 0; i < 9; ++i) {
+      vec2 sampleUv = shadowCoord.xy + disk[i] * texel * 5.3;
+      float depth = unpackRGBAToDepth(texture2D(shadowMap, sampleUv));
+      #ifdef USE_REVERSED_DEPTH_BUFFER
+        float gap = depth - shadowCoord.z;
+      #else
+        float gap = shadowCoord.z - depth;
+      #endif
+      float occludes = step(0.00021, gap);
+      blockerGap += max(0.0, gap) * occludes;
+      blockers += occludes;
+    }
+    float radius = clamp(0.90 + blockerGap / max(1.0, blockers) * shadowRadius, 0.9, 8.0);
+    shadow = texture2DCompare(shadowMap, shadowCoord.xy, shadowCoord.z) * 2.0;
+    for (int i = 0; i < 12; ++i) {
+      shadow += texture2DCompare(shadowMap, shadowCoord.xy + disk[i] * texel * radius, shadowCoord.z);
+    }
+    shadow *= 1.0 / 14.0;
+    vec2 edge = min(shadowCoord.xy, 1.0 - shadowCoord.xy);
+    shadow = mix(1.0, shadow, smoothstep(0.0, 0.052, min(edge.x, edge.y)));
+  `;
+  THREE.ShaderChunk.shadowmap_pars_fragment = source.slice(0, start) + filter + source.slice(end);
+}
+
 function hash(x, y) {
   let n = Math.imul(x + 437, 374761393) + Math.imul(y + 791, 668265263);
   n = Math.imul(n ^ n >>> 13, 1274126177);
@@ -76,6 +116,8 @@ function skyTexture(world, direction) {
 
 export function outdoorLight(scene, world) {
   const direction = new THREE.Vector3(...world.sun).normalize();
+  const lightRight = new THREE.Vector3(0, 1, 0).cross(direction).normalize();
+  const lightUp = new THREE.Vector3().crossVectors(direction, lightRight);
   const sky = skyTexture(world, direction);
   scene.background = sky;
   scene.environment = sky;
@@ -84,19 +126,26 @@ export function outdoorLight(scene, world) {
 
   const ambient = new THREE.HemisphereLight(0xd9edff, 0x97826d, .68);
   const sun = new THREE.DirectionalLight(world.sunColor, world.coastline ? 3.35 : 3.55);
+  const extent = 46;
+  const resolution = matchMedia('(pointer: coarse)').matches ? 2048 : 3072;
+  const texel = extent * 2 / resolution;
+  const far = 176;
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -39, right: 39, top: 39, bottom: -39, near: .8, far: 177 });
-  sun.shadow.normalBias = .028;
-  sun.shadow.bias = -.00013;
-  sun.shadow.radius = 1.6;
+  sun.shadow.mapSize.set(resolution, resolution);
+  Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: .8, far });
+  sun.shadow.normalBias = .021;
+  sun.shadow.bias = -.000115;
+  sun.shadow.radius = far * .008 / texel;
   scene.add(ambient, sun, sun.target);
 
   return {
-    update(x, z) {
-      const anchorX = Math.round(x / 2) * 2;
-      const anchorZ = Math.round(z / 2) * 2;
-      sun.target.position.set(anchorX, 0, anchorZ);
+    update(x, z, heading) {
+      const target = sun.target.position;
+      target.set(x + Math.sin(heading) * 13, 0, z - Math.cos(heading) * 13);
+      const horizontal = target.dot(lightRight);
+      const vertical = target.dot(lightUp);
+      target.addScaledVector(lightRight, Math.round(horizontal / texel) * texel - horizontal);
+      target.addScaledVector(lightUp, Math.round(vertical / texel) * texel - vertical);
       sun.position.copy(sun.target.position).addScaledVector(direction, 83);
     },
     destroy() {

@@ -364,8 +364,8 @@ export function createCity(scene, world) {
 
   return {
     solids,
-    update(x, z, seconds) {
-      sun.update(x, z);
+    update(x, z, seconds, heading) {
+      sun.update(x, z, heading);
       animate?.(seconds);
     },
     destroy() {
