@@ -311,3 +311,10 @@ body { overflow:hidden; background:#172721 }
   #viewport .map:not([hidden])~#interact {top:64px}
   #viewport .map:not([hidden])~#center-view {top:112px}
 }
+
+#busted:not([hidden]) {
+  position:absolute; inset:0; z-index:100; display:grid; place-content:center;
+  text-align:center; color:white; background:#11091199; backdrop-filter:grayscale(1);
+  font-weight:600; letter-spacing:.08em;
+}
+#busted strong { color:#ff503d; font:italic 1000 15vmin/1.2 system-ui; letter-spacing:-.06em; }

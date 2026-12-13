@@ -292,7 +292,17 @@ function setup() {
     if (element.textContent !== value) element.textContent = value;
   }
 
+  let restartAt=0;
   function updateHud() {
+    if (sim.state==='busted') {
+      if (!restartAt) {
+        restartAt=performance.now()+2100;
+        if (document.pointerLockElement===gl) document.exitPointerLock();
+        clearInput();
+        byId('busted').hidden=false;
+      }
+      return;
+    }
     const { mode, state, mission } = sim;
     const d=sim.driver;
     ui.viewport.classList.toggle('walking',d.outside);
@@ -550,7 +560,7 @@ function setup() {
   };
 
   window.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (restartAt || event.altKey || event.ctrlKey || event.metaKey) return;
     const selecting = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement;
     if (selecting && (event.code.startsWith('Arrow') || event.code === 'Space')) return;
     if (!menu.hidden && event.code!=='Escape') return;
@@ -672,6 +682,14 @@ function setup() {
   let sampleStart = 0, rendered = 0;
   function frame(now) {
     if (stopFrames) return;
+    if (restartAt && now>=restartAt && !document.hidden) {
+      byId('busted').hidden=true;
+      restartAt=0;
+      reset();
+      sim.driver.outside=false;
+      sim.rpm=850;
+      toggleDrive();
+    }
     const dt = clamp((now - previousFrame) / 1000, 0, .10);
     previousFrame = now;
     for (const action of Object.keys(input)) input[action] = false;

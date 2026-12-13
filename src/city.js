@@ -63,20 +63,21 @@ function batchGeometry(scene, materials = surfaces) {
   const color = new THREE.Color();
 
   return {
-    put(x, y, z, width, height, depth, tint, shape = 'box', shadow = false, angle = 0, surface = 'basic') {
+    put(x, y, z, width, height, depth, tint, shape = 'box', shadow = false, angle = 0, surface = 'basic', post) {
       const key = shape + (shadow ? '-shadow' : '') + surface;
       if (!batches.has(key)) batches.set(key, { shape, shadow, surface, parts: [] });
-      batches.get(key).parts.push([x, y, z, width, height, depth, tint, angle]);
+      batches.get(key).parts.push([x, y, z, width, height, depth, tint, angle, post]);
     },
     finish() {
       for (const { shape, shadow, surface, parts } of batches.values()) {
         const mesh = new THREE.InstancedMesh(geometries[shape], materials[surface], parts.length);
-        for (const [index, [x, y, z, sx, sy, sz, tint, angle]] of parts.entries()) {
+        for (const [index, [x, y, z, sx, sy, sz, tint, angle, post]] of parts.entries()) {
           scratch.position.set(x, y, z);
           scratch.scale.set(sx, sy, sz);
           scratch.rotation.y = angle;
           scratch.updateMatrix();
           mesh.setMatrixAt(index, scratch.matrix);
+          post?.parts.push({mesh,index,base:scratch.matrix.clone()});
           mesh.setColorAt(index, color.set(tint));
         }
         mesh.castShadow = shadow;
@@ -141,6 +142,32 @@ function tree(put, solids, x, z, size, variant) {
   put(x,.18,z,width,size,width,colors[variant%5],'leaf',true,variant,'leaves');
   put(x, .24, z, 1.75 * size, .27, 1.75 * size, 0xb5aa8e);
   put(x, .38, z, 1.48 * size, .045, 1.48 * size, 0x717b53);
+}
+
+function breakable(put,solids,draw,x,z,value) {
+  const post={x,z,localZ:z,radius:.14,kind:'pole',parts:[]};
+  solids.push(post);
+  draw((...args)=>{args[11]=post;put(...args);},x,z,value);
+}
+
+function animatePosts(posts,seconds) {
+  for (const p of posts) {
+    if (!p.hit && !p.tilt) continue;
+    const t=p.hit ? Math.min(1,(seconds-p.hit.time)/.6) : 0;
+    const tilt=t*t*(Math.PI/2);
+    if (tilt===p.tilt) continue;
+    p.tilt=tilt;
+    const transform=new THREE.Matrix4().makeTranslation(p.x,.18,p.localZ);
+    if (p.hit) {
+      const a=p.hit.angle;
+      transform.multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(-Math.cos(a),0,-Math.sin(a)),tilt));
+    }
+    transform.multiply(new THREE.Matrix4().makeTranslation(-p.x,-.18,-p.localZ));
+    for (const {mesh,index,base} of p.parts) {
+      mesh.setMatrixAt(index,new THREE.Matrix4().multiplyMatrices(transform,base));
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+  }
 }
 
 function lamp(put, x, z, side) {
@@ -319,8 +346,8 @@ function blocks(scene, solids, world, materials) {
         const px = cx + side * 20.0;
         tree(put, solids, px, cz + .2, .97 + random() * .37, Math.floor(random() * 5));
         tree(put, solids, px, cz + 17.9, .83 + random() * .31, Math.floor(random() * 5));
-        lamp(put, px, cz - 17, side);
-        signal(put, px, cz + 20.2, side > 0);
+        breakable(put, solids, lamp, px, cz - 17, side);
+        breakable(put, solids, signal, px, cz + 20.2, side > 0);
       }
       finish();
     }
@@ -455,6 +482,7 @@ export function createCity(scene, world, maps = {}) {
   streets(put, world);
   finish();
   blocks(layer, solids, world, materials);
+  const posts=solids.filter(item=>item.kind==='pole');
   const animate = world.coastline ? harbor(layer, world, resources) : null;
 
   return {
@@ -464,6 +492,7 @@ export function createCity(scene, world, maps = {}) {
         const center = section.userData.center;
         if (center) section.visible = Math.hypot(x-center[0],z-center[1]) < world.fogFar + 32;
       }
+      animatePosts(posts,seconds);
       sun.update(x, z, heading);
       animate?.(seconds);
     },

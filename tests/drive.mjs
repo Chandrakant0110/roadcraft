@@ -108,3 +108,20 @@ for (const world of ['downtown','willow','harbor','samruddhi']) {
   assert(!test.driver.transition);
 }
 console.log('Entry, exit, proximity, speed lock and ignition sequence passed');
+
+for(const kind of ['tree','pole']){
+  const post={x:2.55,z:22,radius:.16,kind};
+  const hit=new Simulation([post],()=>{});
+  hit.traffic=[];
+  hit.play();
+  hit.car.speed=40;
+  for(let i=0;i<12;i++) hit.update(.01,gas);
+  assert.equal(hit.state,'busted');
+  assert.equal(!!post.hit,kind==='pole');
+  hit.reset('free','free','downtown','hatch');
+  assert(!post.hit);
+  hit.play();
+  hit.car.speed=18;
+  for(let i=0;i<45;i++) hit.update(.01,gas);
+  assert.equal(hit.car.z<22,kind==='pole');
+}

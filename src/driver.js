@@ -20,6 +20,7 @@ function clear(sim,x,z) {
     const b=sim.world.bounds;
     if (x<b.left+.3 || x>b.right-.3 || z<b.top+.3 || z>b.bottom-.3) return false;
     for (const s of sim.solids) {
+      if (s.hit) continue;
       if (Math.abs(s.x-x)<(s.radius??s.halfW)+.3 && Math.abs(s.z-z)<(s.radius??s.halfD)+.3) return false;
     }
   }

@@ -59,13 +59,13 @@ function blocked(x, z, angle, solids, bounds, car) {
     if (px - radius < bounds.left || px + radius > bounds.right || pz - radius < bounds.top || pz + radius > bounds.bottom) return 'District boundary';
     for (const item of solids) {
       if (item.radius) {
-        if (end === 1) continue;
+        if (end === 1 || item.hit) continue;
         // Closest point on the oriented car footprint, including the doors.
         const dx=item.x-x, dz=item.z-z;
         if (Math.abs(dx)>4 || Math.abs(dz)>4) continue;
         const across=Math.max(0,Math.abs(dx*cos+dz*sin)-car.width/2);
         const along=Math.max(0,Math.abs(dx*sin-dz*cos)-car.length/2);
-        if (across*across+along*along < item.radius**2) return 'Tree contact';
+        if (across*across+along*along < item.radius**2) return item.kind==='pole' ? item : 'Tree contact';
         continue;
       }
       if (Math.abs(px - item.x) < item.halfW + radius && Math.abs(pz - item.z) < item.halfD + radius) return 'Hit an obstacle';
@@ -133,6 +133,7 @@ export class Simulation {
     this.vehicleId = vehicle;
     this.vehicle = VEHICLES[vehicle];
     this.top = this.vehicle.top;
+    for (const item of this.solids) if (item.kind==='pole') item.hit=null;
     this.impact = 0;
     this.crossings = [];
     if (!this.world.expressway) {
@@ -291,6 +292,13 @@ export class Simulation {
   }
 
   collide(reason, speed) {
+    if (reason!=='District boundary' && Math.hypot(this.car.speed,this.car.slip)*3.6>=120) {
+      this.state='busted';
+      this.car.speed=this.car.slip=0;
+      this.impact=1;
+      this.effect('crash');
+      return;
+    }
     this.car.speed *= speed > 4 ? -.23 : 0;
     this.car.slip *= -.18;
     if (this.cooldown > 0 || speed < .9) return;
@@ -370,7 +378,7 @@ export class Simulation {
     car.slip = (car.slip - car.speed * yaw * dt) * Math.exp(-grip * dt);
     const x = car.x + (Math.sin(angle) * car.speed + Math.cos(angle) * car.slip) * dt;
     const z = car.z + (-Math.cos(angle) * car.speed + Math.sin(angle) * car.slip) * dt;
-    const obstacle = this.world.expressway ? expresswayObstacle(x, z, angle, spec)
+    let obstacle = this.world.expressway ? expresswayObstacle(x, z, angle, spec)
       : blocked(x, z, angle, this.solids, this.world.bounds, spec);
     const pose = { x, z, angle };
     const vehicle = this.traffic.find(driver => {
@@ -379,6 +387,15 @@ export class Simulation {
       const oldGap = Math.hypot(car.x - driver.x, car.z - driver.z);
       return Math.hypot(x - driver.x, z - driver.z) <= oldGap;
     });
+    if (obstacle?.kind==='pole') {
+      obstacle.hit={time:this.seconds,angle:angle+(car.speed<0?Math.PI:0)};
+      if (Math.hypot(car.speed,car.slip)*3.6<120 && !vehicle) {
+        car.speed*=.84;
+        this.impact=.45;
+        this.notify('Pole knocked down','alert','crash');
+        obstacle=null;
+      } else obstacle='Pole contact';
+    }
     if (obstacle || vehicle) {
       this.collide(obstacle || 'Traffic collision', Math.hypot(car.speed - (vehicle ? vehicle.speed * Math.cos(vehicle.angle - angle) : 0),
         car.slip - (vehicle ? vehicle.speed * Math.sin(vehicle.angle - angle) : 0)));
