@@ -73,3 +73,10 @@ for (const direction of [-1,1]) {
   assert(!p.hit && p.fall===0);
 }
 console.log('Forward and reverse pedestrian response passed');
+const treeRun=new Simulation([{x:2.55,z:22,radius:.2}],()=>{});
+treeRun.traffic=[];
+treeRun.play();
+treeRun.car.speed=28;
+for(let i=0;i<10;i++) treeRun.update(.012,gas);
+assert(treeRun.car.z>24 && treeRun.car.speed<0 && treeRun.health===2);
+console.log('Tree trunk collision passed');

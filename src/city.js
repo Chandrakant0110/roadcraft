@@ -133,8 +133,9 @@ function asphalt(scene, world, resources, maps) {
   scene.add(mesh);
 }
 
-function tree(put, x, z, size, variant) {
+function tree(put, solids, x, z, size, variant) {
   const colors = [0xc7df9e,0x99ba83,0xffe7a4,0x91b386,0xd7dba0];
+  solids.push({x,z,radius:.18*size,kind:"tree"});
   const width = size*(.8+variant*.074);
   put(x,.18,z,width,size,width,0x59432d,'wood',true,variant);
   put(x,.18,z,width,size,width,colors[variant%5],'leaf',true,variant,'leaves');
@@ -291,7 +292,7 @@ function blocks(scene, solids, world, materials) {
         put(cx, .218, cz, 36, .03, 2.7, 0xcabd9d);
         put(cx, .218, cz, 2.7, .03, 34, 0xcabd9d);
         for (const tx of [-13, -6, 6, 13]) {
-          for (const tz of [-11, 9]) tree(put, cx + tx, cz + tz, 1 + random() * .47, Math.floor(random() * 5));
+          for (const tz of [-11, 9]) tree(put, solids, cx + tx, cz + tz, 1 + random() * .47, Math.floor(random() * 5));
         }
         for (const side of [-1, 1]) {
           put(cx + side * 6, .58, cz + 3.0, 2.20, .17, .59, 0x8c694b);
@@ -316,8 +317,8 @@ function blocks(scene, solids, world, materials) {
 
       for (const side of [-1, 1]) {
         const px = cx + side * 20.0;
-        tree(put, px, cz + .2, .97 + random() * .37, Math.floor(random() * 5));
-        tree(put, px, cz + 17.9, .83 + random() * .31, Math.floor(random() * 5));
+        tree(put, solids, px, cz + .2, .97 + random() * .37, Math.floor(random() * 5));
+        tree(put, solids, px, cz + 17.9, .83 + random() * .31, Math.floor(random() * 5));
         lamp(put, px, cz - 17, side);
         signal(put, px, cz + 20.2, side > 0);
       }

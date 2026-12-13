@@ -270,7 +270,6 @@ body { overflow:hidden; background:#172721 }
   font:800 .75rem var(--mono); letter-spacing:.06em;padding-bottom:9px;
 }
 .pedals button[data-input=accelerate] {height:clamp(123px,32dvh,170px);border-color:#afc977;color:var(--lime)}
-.pedals button[data-input=hardBrake] {position:absolute;left:0;bottom:calc(clamp(92px,23dvh,124px) + 13px);height:44px;background:#762d22;border-color:#dc8769;border-bottom-width:4px}
 .pedals button.held {transform:translateY(5px);filter:brightness(1.45);box-shadow:0 0 12px #d3ef8788}
 @media(max-width:650px) {
   #menu {left:50%;transform:translate(-50%,-50%);padding:16px}
@@ -287,3 +286,8 @@ body { overflow:hidden; background:#172721 }
 }
 #viewport #view-pause {min-width:82px;white-space:nowrap}
 #settings[open] {padding-bottom:8px}
+.layout-picker {display:grid;gap:6px;margin:8px 0 14px;font-weight:700;font-size:.85rem}
+#layout {padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit}
+[data-layout$="-right"] .touch-controls {flex-direction:row-reverse}
+[data-layout^="wheel"] .touch-controls .arrows,[data-layout^="buttons"] #wheel {display:none}
+.touch-controls .arrows button {width:clamp(60px,19vw,96px);height:clamp(80px,22dvh,116px);font-size:1.7rem;border-radius:15px}

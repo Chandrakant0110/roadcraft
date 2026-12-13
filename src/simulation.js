@@ -57,6 +57,16 @@ function blocked(x, z, angle, solids, bounds, car) {
     const pz = z - end * offset * cos;
     if (px - radius < bounds.left || px + radius > bounds.right || pz - radius < bounds.top || pz + radius > bounds.bottom) return 'District boundary';
     for (const item of solids) {
+      if (item.radius) {
+        if (end === 1) continue;
+        // Closest point on the oriented car footprint, including the doors.
+        const dx=item.x-x, dz=item.z-z;
+        if (Math.abs(dx)>4 || Math.abs(dz)>4) continue;
+        const across=Math.max(0,Math.abs(dx*cos+dz*sin)-car.width/2);
+        const along=Math.max(0,Math.abs(dx*sin-dz*cos)-car.length/2);
+        if (across*across+along*along < item.radius**2) return 'Tree contact';
+        continue;
+      }
       if (Math.abs(px - item.x) < item.halfW + radius && Math.abs(pz - item.z) < item.halfD + radius) return 'Hit an obstacle';
     }
   }

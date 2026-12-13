@@ -49,8 +49,11 @@
             <path d="M96 88 L87 112 M112 88 L103 112" stroke="#d3ef87" stroke-width="5"/>
           </svg>
         </div>
+        <div class="arrows">
+          <button data-input="left" aria-label="Steer left">←</button>
+          <button data-input="right" aria-label="Steer right">→</button>
+        </div>
         <div class="pedals">
-          <button type="button" data-input="hardBrake" aria-label="Hard brake">STOP</button>
           <button type="button" data-input="brake" aria-label="Brake or reverse">BRAKE</button>
           <button type="button" data-input="accelerate" aria-label="Accelerate">GAS</button>
         </div>
@@ -104,6 +107,14 @@
 
         <details id="settings">
           <summary>Settings &amp; controls</summary>
+          <label class="layout-picker">Phone controls
+            <select id="layout">
+              <option value="wheel-left">Wheel · left</option>
+              <option value="wheel-right">Wheel · right</option>
+              <option value="buttons-left">Arrows · left</option>
+              <option value="buttons-right">Arrows · right</option>
+            </select>
+          </label>
           <div class="tools">
       <button id="sound" class="utility" type="button" aria-label="Engine sound" aria-pressed="true">
         <span class="speaker" aria-hidden="true"></span><span id="sound-label">Sound on</span>
@@ -132,7 +143,7 @@
             <div><span>Hard brake</span><span><kbd>Space</kbd></span></div>
           </div>
           <p class="keyboard-note">Arrow keys also steer. <kbd>Esc</kbd> pauses.</p>
-          <p class="touch-note">Turn the wheel and hold Gas together. Release to center. Hold Brake for reverse or use Stop to brake without reversing.</p>
+          <p class="touch-note">Turn the wheel or hold an arrow while pressing Gas. Hold Brake after stopping to reverse.</p>
         </section>
       <details class="asset-credits">
       <summary>Asset credits</summary>

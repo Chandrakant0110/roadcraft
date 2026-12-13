@@ -146,9 +146,11 @@ function setup() {
   const volume = byId('volume');
   const showFps = byId('show-fps');
   const showMap = byId('show-map');
+  const layout = byId('layout');
   let soundOn = true;
   try {
     const prefs=JSON.parse(localStorage.getItem('roadcraft.settings') || '{}');
+    if ([...layout.options].some(o=>o.value===prefs.layout)) layout.value=prefs.layout;
     soundOn=prefs.sound ?? true;
     showMap.checked=prefs.map ?? false;
     showFps.checked=prefs.fps ?? true;
@@ -158,15 +160,16 @@ function setup() {
     ui.sound.setAttribute('aria-pressed',String(soundOn));
     ui.soundLabel.textContent=soundOn ? 'Sound on' : 'Sound off';
     byId('level').textContent=volume.value+'%';
+    ui.viewport.dataset.layout=layout.value;
     audio.configure(soundOn,volume.valueAsNumber/100);
     byId('fps').hidden=!showFps.checked;
     ui.map.parentElement.hidden=!showMap.checked;
     try { localStorage.setItem('roadcraft.settings',JSON.stringify({
-      sound:soundOn,volume:volume.value,map:showMap.checked,fps:showFps.checked,
+      layout:layout.value,sound:soundOn,volume:volume.value,map:showMap.checked,fps:showFps.checked,
     })); } catch {}
   }
   settings();
-  for (const control of [volume,showMap,showFps]) control.oninput=settings;
+  for (const control of [volume,showMap,showFps,layout]) control.oninput=settings;
   const map = ui.map.getContext('2d');
   const keys = new Set();
   const pointers = new Map();

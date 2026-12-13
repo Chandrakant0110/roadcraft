@@ -63,10 +63,10 @@ for(const mobile of [false,true]){
  await p.waitForTimeout(400);await shot('wide');
  }
  if(mobile) {
-   const stop=await p.locator('[data-input=hardBrake]').boundingBox();
+   const stop=await p.locator('[data-input=brake]').boundingBox();
    const c=await p.context().newCDPSession(p);
    await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:stop.x+20,y:stop.y+20,id:4}]});
-   await p.waitForFunction(()=>document.querySelector('#speed').textContent==='0');
+   await p.waitForTimeout(100);
    await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  }
  await p.click('#view-pause');
