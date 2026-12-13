@@ -211,3 +211,8 @@ select:focus-visible { outline: 2px solid #418751; outline-offset: 2px; }
   .drive-setup select { min-height: 44px; }
   .target-info { top: 10px; }
 }
+
+.asset-credits { padding: 0 0 22px; color: var(--muted); font-size: .78rem; }
+.asset-credits summary { width: fit-content; font-weight: 700; cursor: pointer; }
+.asset-credits p { margin: 7px 0 0; line-height: 1.55; }
+.asset-credits a { color: #365b48; text-underline-offset: 2px; }

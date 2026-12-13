@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { BLOCK, ROAD } from './content.js';
 import { outdoorLight } from './lighting.js';
+import { asphaltMaterial, asphaltTile, concreteMaterial } from './surfaces.js';
 
 const geometries = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -22,7 +23,7 @@ function randomSource(seed) {
   };
 }
 
-function batchGeometry(scene) {
+function batchGeometry(scene, materials = surfaces) {
   const batches = new Map();
   const scratch = new THREE.Object3D();
   const color = new THREE.Color();
@@ -35,7 +36,7 @@ function batchGeometry(scene) {
     },
     finish() {
       for (const { shape, shadow, surface, parts } of batches.values()) {
-        const mesh = new THREE.InstancedMesh(geometries[shape], surfaces[surface], parts.length);
+        const mesh = new THREE.InstancedMesh(geometries[shape], materials[surface], parts.length);
         for (const [index, [x, y, z, sx, sy, sz, tint, angle]] of parts.entries()) {
           scratch.position.set(x, y, z);
           scratch.scale.set(sx, sy, sz);
@@ -81,31 +82,15 @@ function streets(put, world) {
   }
 }
 
-function asphalt(scene, world, resources) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  const image = ctx.createImageData(canvas.width, canvas.height);
-  const random = randomSource(62);
-  for (let index = 0; index < image.data.length; index += 4) {
-    const noise = Math.round((random() - .5) * 15 + (random() > .92 ? 9 : 0));
-    image.data[index] = 65 + noise;
-    image.data[index + 1] = 66 + noise;
-    image.data[index + 2] = 66 + noise;
-    image.data[index + 3] = 255;
-  }
-  ctx.putImageData(image, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+function asphalt(scene, world, resources, maps) {
   const left = -135;
   const right = world.coastline ?? 135;
   const width = right - left;
-  texture.repeat.set(width / 5.4, 72);
-  texture.anisotropy = 4;
   const geometry = new THREE.PlaneGeometry(width, 389);
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: .94, envMapIntensity: .42 });
-  resources.push(texture, geometry, material);
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width / asphaltTile, uv.getY(i) * 389 / asphaltTile);
+  const material = asphaltMaterial(maps);
+  resources.push(geometry, material);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set((left + right) / 2, -.009, -58);
@@ -143,7 +128,7 @@ function building(put, solids, random, x, z, w, d, floors, tint, streetSide, col
   const height = floors * 2.67 + .77;
   const trim = colorChoice === 5 ? 0x8eaaa7 : 0xe3d5b9;
   const windowTint = colorChoice === 5 ? 0x638999 : 0x68777d;
-  put(x, height / 2, z, w, height, d, tint, 'box', true);
+  put(x, height / 2, z, w, height, d, tint, 'box', true, 0, 'facade');
   solids.push({ x, z, halfW: w / 2, halfD: d / 2 });
   put(x, height - .10, z, w + .29, .30, d + .29, trim);
   put(x, .37, z, w + .13, .39, d + .13, 0x918b7e);
@@ -187,11 +172,11 @@ function building(put, solids, random, x, z, w, d, floors, tint, streetSide, col
   }
 }
 
-function blocks(scene, solids, world) {
+function blocks(scene, solids, world, materials) {
   const random = randomSource(world.coastline ? 8179 : 5479);
   for (let x = -116; x < world.lastStreet; x += BLOCK) {
     for (let z = -232; z < 116; z += BLOCK) {
-      const { put, finish } = batchGeometry(scene);
+      const { put, finish } = batchGeometry(scene, materials);
       const cx = x + BLOCK / 2;
       const cz = z + BLOCK / 2;
       put(cx, .055, cz, BLOCK - ROAD * 2, .25, BLOCK - ROAD * 2, 0xc2bda9);
@@ -246,7 +231,7 @@ function blocks(scene, solids, world) {
 }
 
 function warehouse(put, solids, x, z, color) {
-  put(x, 2.8, z, 31, 5.6, 29, color, 'box', true);
+  put(x, 2.8, z, 31, 5.6, 29, color, 'box', true, 0, 'facade');
   put(x, 5.70, z, 32, .32, 30, 0x736e64, 'box', true);
   put(x, .34, z, 32, .34, 30, 0x9b978d);
   solids.push({ x, z, halfW: 15.5, halfD: 14.5 });
@@ -349,17 +334,19 @@ function harbor(scene, world, resources) {
   return seconds => waves.offset.set(seconds * .083 % 1, seconds * .052 % 1);
 }
 
-export function createCity(scene, world) {
+export function createCity(scene, world, maps = {}) {
   const layer = new THREE.Group();
   const sun = outdoorLight(scene, world);
-  const resources = [];
+  const facade = concreteMaterial(maps);
+  const resources = [facade];
+  const materials = { ...surfaces, facade };
   scene.add(layer);
   const solids = [];
   const { put, finish } = batchGeometry(layer);
-  asphalt(layer, world, resources);
+  asphalt(layer, world, resources, maps);
   streets(put, world);
   finish();
-  blocks(layer, solids, world);
+  blocks(layer, solids, world, materials);
   const animate = world.coastline ? harbor(layer, world, resources) : null;
 
   return {

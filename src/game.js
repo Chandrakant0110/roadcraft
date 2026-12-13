@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createCity, createMarkers } from './city.js';
 import { BLOCK, clamp, getMission, groundHeight, MODE_MISSIONS, VEHICLES, WORLDS } from './content.js';
 import { carReflections, enableSoftSunShadows } from './lighting.js';
+import { loadSurfaceMaps } from './surfaces.js';
 import { makeCar } from './car.js';
 import { Simulation } from './simulation.js';
 
@@ -170,7 +171,9 @@ function setup() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(54, 1, .09, 330);
-  let city = createCity(scene, WORLDS.downtown);
+  let needsRender = true;
+  const surfaceMaps = loadSurfaceMaps(() => { needsRender = true; });
+  let city = createCity(scene, WORLDS.downtown, surfaceMaps);
   const markers = createMarkers(scene);
   const reflections = carReflections(renderer, scene);
   let player = makeCar(scene, 'hatch', VEHICLES.hatch.color, reflections.texture);
@@ -191,7 +194,6 @@ function setup() {
   let wasState = '';
   let previousCheckpoint = -1;
   let stopFrames = false;
-  let needsRender = true;
   let elevation = 0;
   const sim = new Simulation(city.solids, notify);
   const trafficModels = sim.traffic.map(driver => makeCar(scene, 'hatch', driver.color));
@@ -388,7 +390,7 @@ function setup() {
     const world = ui.world.value;
     if (world === sim.worldId) return;
     city.destroy();
-    city = createCity(scene, WORLDS[world]);
+    city = createCity(scene, WORLDS[world], surfaceMaps);
     sim.solids = city.solids;
     reset(sim.mode, world);
   });
