@@ -1,4 +1,4 @@
-import { clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, VEHICLES, WORLDS } from './content.js';
+import { BLOCK, clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, VEHICLES, WORLDS } from './content.js';
 import { highwayLength, highwayPoint, highwayPosition, highwayShoulder, medianWidth } from './expressway-route.js';
 
 const colorCycle = [0xbc7354, 0x6e99ac, 0xdcc29b, 0xa1a99a, 0xab674b, 0x657f76, 0xd2c5a9, 0xb88c4e];
@@ -74,7 +74,7 @@ function expresswayObstacle(x, z, angle, car) {
   return '';
 }
 
-function contact(a, candidate, car) {
+function contact(a, candidate, car, npcSize = npc) {
   const dx = candidate.x - a.x;
   const dz = candidate.z - a.z;
   if (Math.abs(dx) > 5 || Math.abs(dz) > 5) return false;
@@ -84,10 +84,10 @@ function contact(a, candidate, car) {
   const cosB = Math.cos(candidate.angle);
   const forward = Math.abs(sinA * sinB + cosA * cosB);
   const side = Math.abs(sinA * cosB - cosA * sinB);
-  return Math.abs(dx * sinA - dz * cosA) * 2 < car.length + npc.length * forward + npc.width * side
-    && Math.abs(dx * cosA + dz * sinA) * 2 < car.width + npc.width * forward + npc.length * side
-    && Math.abs(dx * sinB - dz * cosB) * 2 < npc.length + car.length * forward + car.width * side
-    && Math.abs(dx * cosB + dz * sinB) * 2 < npc.width + car.width * forward + car.length * side;
+  return Math.abs(dx * sinA - dz * cosA) * 2 < car.length + npcSize.length * forward + npcSize.width * side
+    && Math.abs(dx * cosA + dz * sinA) * 2 < car.width + npcSize.width * forward + npcSize.length * side
+    && Math.abs(dx * sinB - dz * cosB) * 2 < npcSize.length + car.length * forward + car.width * side
+    && Math.abs(dx * cosB + dz * sinB) * 2 < npcSize.width + car.width * forward + car.length * side;
 }
 
 function parkingFit(car, spec, bay) {
@@ -121,6 +121,14 @@ export class Simulation {
     this.vehicle = VEHICLES[vehicle];
     this.top = this.vehicle.top;
     this.impact = 0;
+    this.barriers = [];
+    if (mode === 'free' && !this.world.expressway) {
+      for (let x=this.world.west;x<=this.world.lastStreet;x+=BLOCK) {
+        for (let z=this.world.north+BLOCK/2;z<this.world.south;z+=BLOCK) {
+          this.barriers.push({x:x+4.94,z,hit:Infinity,push:0});
+        }
+      }
+    }
     this.mission = getMission(world, mode, id);
     this.state = 'ready';
     this.seconds = 0;
@@ -304,6 +312,15 @@ export class Simulation {
       this.collide(obstacle || 'Traffic collision', Math.hypot(car.speed - (vehicle ? vehicle.speed * Math.cos(vehicle.angle - angle) : 0),
         car.slip - (vehicle ? vehicle.speed * Math.sin(vehicle.angle - angle) : 0)));
     } else {
+      for (const item of this.barriers) {
+        if (item.hit !== Infinity || Math.abs(item.x-x)>4 || Math.abs(item.z-z)>4) continue;
+        if (!contact(pose,{x:item.x,z:item.z,angle:Math.PI/2},spec, {length:1.95,width:.28})) continue;
+        item.hit = this.seconds;
+        item.push = clamp(-Math.cos(angle)*car.speed*.33,-9,9);
+        car.speed *= .84;
+        this.impact = Math.min(.65,Math.abs(car.speed)/32);
+        this.notify('Barrier smashed', 'success', 'crash');
+      }
       this.meters += Math.hypot(car.x - x, car.z - z);
       car.x = x;
       car.z = z;

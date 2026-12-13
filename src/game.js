@@ -1,3 +1,4 @@
+import { streetLife } from './street-life.js';
 import * as THREE from 'three';
 import { createCity, createMarkers } from './city.js';
 import { BLOCK, clamp, getMission, groundHeight, MODE_MISSIONS, supportsMode, VEHICLES, WORLDS } from './content.js';
@@ -191,6 +192,7 @@ function setup() {
   const camera = new THREE.PerspectiveCamera(54, 1, .09, 330);
   let needsRender = true;
   const surfaceMaps = loadSurfaceMaps(() => { needsRender = true; });
+  const animateStreet = streetLife(scene, surfaceMaps, () => { needsRender = true; });
   let city = createCity(scene, WORLDS.downtown, surfaceMaps);
   const markers = createMarkers(scene);
   const reflections = carReflections(renderer, scene);
@@ -635,6 +637,7 @@ function setup() {
         markers.show(sim.target(), sim.mission.bay);
         previousCheckpoint = sim.checkpoint;
       }
+      animateStreet(sim);
       city.update(car.x, car.z, sim.seconds, car.angle);
       updateCamera(dt);
       reflections.update(car.x, car.z, player.group, markers.group);

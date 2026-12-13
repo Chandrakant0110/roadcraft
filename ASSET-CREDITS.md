@@ -24,3 +24,6 @@ The procedural car geometry in src/furia comes from [GTA-Times-Square](https://g
 
 ## District textures
 [Red brick 03](https://polyhaven.com/a/red_brick_03), [Brown brick 02](https://polyhaven.com/a/brown_brick_02), [Sandstone blocks 08](https://polyhaven.com/a/sandstone_blocks_08) and [Weathered brown planks](https://polyhaven.com/a/weathered_brown_planks) are Poly Haven [CC0](https://polyhaven.com/license) diffuse textures sourced through GTA-Times-Square. Resized and embedded for offline use.
+
+## Pedestrians
+MakeHuman meshes (via MPFB 2.0.18) from the [GTA-Times-Square inventory](https://github.com/pattssun/GTA-Times-Square/blob/main/CREDITS.md), ped3, ped4, ped5 and ped8, CC0 1.0. Embedded GLBs with Roadcraft sidewalk animation.
