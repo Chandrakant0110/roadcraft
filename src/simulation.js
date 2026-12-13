@@ -121,6 +121,15 @@ export class Simulation {
     this.vehicle = VEHICLES[vehicle];
     this.top = this.vehicle.top;
     this.impact = 0;
+    this.crossings = [];
+    if (!this.world.expressway) {
+      for (let x = this.world.west + 2*BLOCK; x <= this.world.lastStreet; x += 2*BLOCK) {
+        for (let z = this.world.north + BLOCK; z < this.world.south; z += BLOCK) {
+          // Only the west approach. Keep walkers out of the main northbound route.
+          this.crossings.push({x:x-8,z,phase:Math.abs(x*3+z*7)%19,offset:-8,active:false});
+        }
+      }
+    }
     this.barriers = [];
     if (mode === 'free' && !this.world.expressway) {
       for (let x=this.world.west;x<=this.world.lastStreet;x+=BLOCK) {
@@ -204,10 +213,27 @@ export class Simulation {
       this.moveHighwayTraffic(dt);
       return;
     }
+    for (const c of this.crossings) {
+      const phase = (this.seconds+c.phase)%32;
+      const step = phase%16;
+      const side = phase < 16 ? 1 : -1;
+      c.active = step >= 2 && step < 15;
+      c.offset = side * (clamp((step-3)*1.5,0,16)-8);
+      c.direction = side;
+    }
     for (const driver of this.traffic) {
       if (!driver.enabled) continue;
       let target = driver.cruise;
       const northSouth = driver.axis === 'z' || driver.southbound;
+      if (!northSouth) {
+        for (const c of this.crossings) {
+          if (!c.active || Math.abs(driver.z-c.z)>4) continue;
+          const distance = (c.x-driver.x)*driver.direction;
+          if (distance>0 && distance<18) {
+            target = Math.min(target, Math.max(0,(distance-fleet[driver.id].length/2-1.6)*1.45));
+          }
+        }
+      }
       const along = northSouth ? this.car.z : this.car.x;
       const side = northSouth ? this.car.x : this.car.z;
       const driverAlong = northSouth ? driver.z : driver.x;

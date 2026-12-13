@@ -347,7 +347,7 @@ function setup() {
     for (const button of modeButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
       button.disabled = !supportsMode(world, button.dataset.mode);
-      button.title = button.disabled ? 'Parking is available in Downtown and Harborfront' : '';
+      button.title = button.disabled ? 'Parking is available in city maps' : '';
     }
     const { mission } = sim;
     elevation = groundHeight(sim.world, sim.car.x, sim.car.z);
@@ -648,7 +648,7 @@ function setup() {
       }
       const sky = sim.world.coastline ? surfaceMaps.sunsetSkyColor : surfaceMaps.daySkyColor;
       if (sky?.image?.width) scene.background = sky;
-      animateStreet(sim);
+      animateStreet(sim,player,trafficModels);
       city.update(car.x, car.z, sim.seconds, car.angle);
       updateCamera(dt);
       reflections.update(car.x, car.z, player.group, markers.group);

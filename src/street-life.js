@@ -1,16 +1,65 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { BLOCK } from './content.js';
+import { BLOCK, VEHICLES } from './content.js';
 
-// One pool across district changes. Each path stays on a single sidewalk.
+// Pose shared GLBs once for seats, then reuse their static skinned geometry.
+function seated(person) {
+  const copy = clone(person);
+  for (const side of ['L','R']) {
+    copy.getObjectByName('thigh'+side).rotation.x = -1.42;
+    copy.getObjectByName('shin'+side).rotation.x = 1.14;
+    copy.getObjectByName('upperarm'+side).rotation.x = -.87;
+    copy.getObjectByName('forearm'+side).rotation.x = -.83;
+  }
+  copy.updateMatrixWorld(true);
+  let mesh;
+  copy.traverse(part=>{ if (part.isSkinnedMesh) mesh=part; });
+  const geometry = mesh.geometry.clone();
+  const position = geometry.attributes.position;
+  const vertex = new THREE.Vector3();
+  for (let i=0;i<position.count;i++) {
+    mesh.getVertexPosition(i,vertex);
+    position.setXYZ(i,vertex.x,vertex.y-.98,vertex.z);
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return new THREE.Mesh(geometry,mesh.material);
+}
+
+function walk({model,bones}, x, z, heading, stride, elevation) {
+  model.visible = true;
+  model.position.set(x,elevation+.036*stride*stride,z);
+  model.rotation.y = heading;
+  for (const s of ['L','R']) {
+    const swing = s==='L' ? stride : -stride;
+    bones['thigh'+s].rotation.x = swing*.39;
+    bones['shin'+s].rotation.x = Math.max(0,swing)*.36;
+    bones['upperarm'+s].rotation.x = -swing*.32;
+    bones['forearm'+s].rotation.x = -.26;
+  }
+}
+
 export function streetLife(scene, maps, repaint) {
   const loader = new GLTFLoader();
   const walkers = [];
+  const seats = [];
+  const drivers = new WeakMap();
+  function occupy(group,id,index) {
+    if (!seats.length || drivers.has(group)) return;
+    const spec = VEHICLES[id];
+    const driver = seats[index%seats.length].clone();
+    driver.rotation.y = Math.PI;
+    driver.scale.setScalar(.87);
+    driver.position.set(-.36,spec.height-.84,-(spec.body?.bPillarZ ?? 0)+.09);
+    group.add(driver);
+    drivers.set(group,driver);
+  }
   for (const data of Object.values(globalThis.roadcraftWalkers)) {
     const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
     loader.parse(bytes.buffer, '', ({scene:person}) => {
-      for (let i=0;i<3;i++) {
+      seats.push(seated(person));
+      for (let i=0;i<5;i++) {
         const model = clone(person);
         const bones = {};
         model.traverse(part => {
@@ -19,8 +68,9 @@ export function streetLife(scene, maps, repaint) {
         });
         model.visible = false;
         scene.add(model);
-        walkers.push({model,bones});
+        walkers.push({model,bones,slot:i});
       }
+      walkers.sort((a,b)=>a.slot-b.slot);
       repaint();
     }, console.warn);
   }
@@ -41,10 +91,20 @@ export function streetLife(scene, maps, repaint) {
     return group;
   }
 
-  return sim => {
+  return (sim,player,traffic) => {
+    occupy(player.group,sim.vehicleId,0);
+    traffic.forEach(({group},i) => {
+      if (group.visible) occupy(group,sim.traffic[i].id,i);
+    });
     const {world,car,seconds:t} = sim;
     let n=0;
     if (!world.expressway) {
+      for (const c of sim.crossings) {
+        if (n>=walkers.length || Math.hypot(c.x-car.x,c.z-car.z)>74) continue;
+        const curb = Math.abs(c.offset)>6.8;
+        walk(walkers[n++],c.x,c.z+c.offset,c.direction<0 ? Math.PI : 0,
+          Math.abs(c.offset)<8 ? Math.sin(c.offset*4.8) : 0,curb ? .19 : .01);
+      }
       const cx = Math.round(car.x/BLOCK)*BLOCK;
       const cz = Math.round(car.z/BLOCK)*BLOCK;
       for (const dx of [0,-BLOCK,BLOCK]) for (const dz of [0,-BLOCK,BLOCK]) {
@@ -53,19 +113,8 @@ export function streetLife(scene, maps, repaint) {
         for (const side of [-1,1]) {
           const x = cx+dx+side*7.73;
           if (x <= world.west || x >= world.lastStreet || Math.hypot(x-car.x,z+29-car.z)>70 || n>=walkers.length) continue;
-          const {model,bones} = walkers[n++];
           const phase = (t*1.25 + Math.abs(z*.39+x*.83) + (side>0?35:2))%68;
-          const stride = Math.sin(phase*4.8);
-          model.visible = true;
-          model.position.set(x,.19+.036*stride*stride,z+12+Math.min(phase,68-phase));
-          model.rotation.y = phase<34 ? 0 : Math.PI;
-          for (const s of ['L','R']) {
-            const swing = s==='L' ? stride : -stride;
-            bones['thigh'+s].rotation.x = swing*.39;
-            bones['shin'+s].rotation.x = Math.max(0,swing)*.36;
-            bones['upperarm'+s].rotation.x = -swing*.32;
-            bones['forearm'+s].rotation.x = -.26;
-          }
+          walk(walkers[n++],x,z+12+Math.min(phase,68-phase),phase<34 ? 0 : Math.PI,Math.sin(phase*4.8),.19);
         }
       }
     }

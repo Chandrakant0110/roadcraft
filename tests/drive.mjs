@@ -46,3 +46,15 @@ for (const hardBrake of [false,true]) {
   for(let i=0;i<30;i++) stop.update(.01,{...input,accelerate:false});
   assert.equal(stop.car.speed,0);
 }
+const cross = new Simulation([],()=>{});
+const traffic = cross.traffic.find(d=>d.axis==='x' && d.lane===2.55);
+cross.traffic=[traffic];
+traffic.x=traffic.along=-23;
+cross.seconds=3;
+cross.play();
+for(let i=0;i<350;i++) cross.update(.01,gas);
+assert(traffic.x < -11 && traffic.speed<.5);
+cross.seconds=15;
+for(let i=0;i<130;i++) cross.update(.01,gas);
+assert(traffic.x > -8);
+console.log('Crosswalk stop and restart passed');

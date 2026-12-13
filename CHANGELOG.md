@@ -1,5 +1,11 @@
 # Roadcraft changelog
 
+## Unreleased · Willow Park and traffic
+
+- Added Willow Park, expanded Downtown, textured buildings, photographic skies, animated pedestrians, drivers, pedestrian crossings and breakable wooden barriers.
+- Added Orsini Furia and twelve playable traffic designs for a total of sixteen vehicles. Each has independent tuning from 80 to 320 km/h.
+- Added live FPS, a touch Stop button, quicker braking, a pause before reverse and speed-sensitive steering.
+
 ## 2.1.0 · Samruddhi ME-2
 
 - Added a 1.8 km playable adaptation of the Samruddhi Mahamarg alignment from OpenStreetMap. It has left-hand traffic, three lanes per carriageway, two checkpoint gates, lane-change practice, a time trial, and Free Roam.
