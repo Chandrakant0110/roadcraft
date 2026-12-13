@@ -9,6 +9,39 @@ const geometries = {
   pole: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
   leaf: new THREE.IcosahedronGeometry(0.65, 2),
 };
+// Reuse one geometry per house across all lots and map switches.
+const unpack = (data, Type) => new Type(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+const houses = globalThis.houses.map(([pos,normal,uv,index],i) => {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(unpack(pos,Float32Array),3));
+  geo.setAttribute('normal',new THREE.BufferAttribute(unpack(normal,Float32Array),3));
+  geo.setAttribute('uv',new THREE.BufferAttribute(unpack(uv,Float32Array),2));
+  geo.setIndex(new THREE.BufferAttribute(unpack(index,Uint16Array),1));
+  geo.computeBoundingBox();
+  const size = geo.boundingBox.getSize(new THREE.Vector3());
+  const center = geo.boundingBox.getCenter(new THREE.Vector3());
+  geo.translate(-center.x,-geo.boundingBox.min.y,-center.z);
+  const scale = Math.min(11,16/Math.max(size.x,size.z));
+  geo.scale(scale,scale,scale);
+  geometries['house'+i] = geo;
+  return {shape:'house'+i, halfW:size.z*scale/2, halfD:size.x*scale/2};
+});
+delete globalThis.houses;
+
+function neighborhood(put,solids,random,cx,cz) {
+  put(cx,.195,cz,38,.04,38,0x799353);
+  for (const side of [-1,1]) for (const row of [-1,1]) {
+    const house = houses[Math.floor(random()*houses.length)];
+    const x = cx+side*10, z = cz+row*9.6;
+    put(x,.22,z,1,1,1,0xffffff,house.shape,true,side*Math.PI/2,'home');
+    solids.push({x,z,halfW:house.halfW,halfD:house.halfD});
+    put(cx+side*17,.22,z,5,.035,1.65,0xd1c7aa);
+    put(x,.58,z+row*8.6,16,.77,.6,0x456736);
+    put(cx+side*18,.74,z-2,.11,1,.11,0x474443);
+    put(cx+side*18,1.25,z-2,.49,.31,.36,0x983927);
+  }
+}
+
 const surfaces = {
   basic: new THREE.MeshStandardMaterial({ roughness: .89 }),
   glass: new THREE.MeshStandardMaterial({ roughness: .19, metalness: .50, envMapIntensity: 1.25 }),
@@ -249,7 +282,9 @@ function blocks(scene, solids, world, materials) {
 
       const districtPark = (x === 0 && z === -58) || (x === -58 && z === -116) || (x === 58 && z === 0);
       const outskirts = x < -116 || x >= 116 || z < -232 || z >= 116;
-      if (!world.coastline && ((x===-58 && z===-58) || (x===0 && z===-116) ||
+      if (!world.coastline && (world.residential ? !districtPark && z>=-232 : z>=58)) {
+        neighborhood(put,solids,random,cx,cz);
+      } else if (!world.coastline && ((x===-58 && z===-58) || (x===0 && z===-116) ||
         (outskirts && random() < .73))) {
         tower(put,solids,cx,cz,24+Math.floor(random()*17)*3.5,random()<.5?0x426579:0x345468);
       } else if (districtPark || (outskirts && random()<.55)) {
@@ -401,7 +436,10 @@ export function createCity(scene, world, maps = {}) {
   const sun = outdoorLight(scene, world);
   const facade = concreteMaterial(maps);
   const resources = [facade];
-  const materials = { ...surfaces, facade };
+  maps.houseColor.flipY = false;
+  const home = new THREE.MeshStandardMaterial({map:maps.houseColor,roughness:.81,side:THREE.DoubleSide});
+  resources.push(home);
+  const materials = { ...surfaces, facade, home };
   for (const [key,src] of Object.entries({brick:'red_brick_03',stone:'sandstone_blocks_08',brown:'brown_brick_02'})) {
     const wall = concreteMaterial({concreteColor:maps[src+'Color']});
     materials[key] = wall;

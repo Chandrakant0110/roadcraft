@@ -29,3 +29,6 @@ The procedural car geometry in src/furia comes from [GTA-Times-Square](https://g
 MakeHuman meshes (via MPFB 2.0.18) from the [GTA-Times-Square inventory](https://github.com/pattssun/GTA-Times-Square/blob/main/CREDITS.md), ped3, ped4, ped5 and ped8, CC0 1.0. Embedded GLBs with Roadcraft sidewalk animation.
 
 [Partly cloudy sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and [Belfast sunset](https://polyhaven.com/a/belfast_sunset_puresky) from Poly Haven, CC0 1.0, via GTA-Times-Square. Tone mapped from HDR to JPEG and embedded for offline play.
+
+## Willow Park
+[City Kit Suburban 2.0](https://kenney.nl/assets/city-kit-suburban) by Kenney, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). [Source mirror](https://github.com/petroulacl/fps-buildings-env-kit/tree/1dd8e932402deb82422920df2e7fd079391e55d3/buildings/kenney-city-kit-suburban). Building models A–J are unpacked, centered and scaled with the original color atlas for offline rendering.

@@ -31,6 +31,8 @@ export const WORLDS = {
   },
 };
 
+WORLDS.willow = { ...WORLDS.downtown, residential:true, sun:[.54,.57,-.77], sunColor:0xffdfba };
+
 const gate = (x, z, axis = 'z', instruction = '') => ({ x, z, axis, instruction });
 const highwayGate = (distance, lane = -6.65, spread = 5.13, instruction = '') => ({
   ...highwayPoint(distance, lane), spread, instruction,
@@ -86,7 +88,7 @@ export function getMission(world, mode, id) {
   const worldInfo = WORLDS[world];
   const mission = mode === 'free'
     ? (worldInfo.expressway ? free : { ...free, desc: 'Smash timber barriers along the curb. Explore with unlimited condition.' })
-    : missions[world][id];
+    : missions[world === 'willow' ? 'downtown' : world][id];
   return { spawn: worldInfo.start, ...modeInfo[mode], ...mission };
 }
 
