@@ -228,7 +228,7 @@ export function createExpressway(scene, world, maps) {
       });
       for (const geometry of geometries) geometry.dispose();
       for (const material of materials) {
-        if (material.emissiveMap) material.emissiveMap.dispose();
+        if (material.emissiveMap && material.emissiveMap!==maps.oakColor) material.emissiveMap.dispose();
         material.dispose();
       }
       scene.remove(layer);

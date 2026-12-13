@@ -32,5 +32,5 @@ export function treeShapes() {
 }
 
 export function foliage(map) {
-  return new THREE.MeshLambertMaterial({map,alphaTest:.31,side:THREE.DoubleSide,emissive:0x111b06});
+  return new THREE.MeshLambertMaterial({map,alphaTest:.31,side:THREE.DoubleSide,emissiveMap:map,emissive:0xb1bc91});
 }
