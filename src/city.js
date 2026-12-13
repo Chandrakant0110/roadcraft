@@ -1,3 +1,4 @@
+import { treeShapes, foliage } from './trees.js';
 import * as THREE from 'three';
 
 import { BLOCK, ROAD } from './content.js';
@@ -7,7 +8,7 @@ import { asphaltMaterial, asphaltTile, concreteMaterial } from './surfaces.js';
 const geometries = {
   box: new THREE.BoxGeometry(1, 1, 1),
   pole: new THREE.CylinderGeometry(0.5, 0.5, 1, 8),
-  leaf: new THREE.IcosahedronGeometry(0.65, 2),
+  ...treeShapes(),
 };
 // Reuse one geometry per house across all lots and map switches.
 const unpack = (data, Type) => new Type(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
@@ -133,12 +134,10 @@ function asphalt(scene, world, resources, maps) {
 }
 
 function tree(put, x, z, size, variant) {
-  const colors = [0x778b51, 0x688452, 0x8d9a55, 0x5d7754, 0x9ba36a];
-  const tint = colors[variant % colors.length];
-  put(x, .98 * size, z, .21 * size, 1.95 * size, .21 * size, 0x6a5d42, 'pole', true);
-  put(x, 2.92 * size, z, 2.17 * size, 2.63 * size, 2.01 * size, tint, 'leaf', true, variant);
-  put(x + .66 * size, 2.52 * size, z + .20, 1.48 * size, 1.56 * size, 1.42 * size, tint, 'leaf', true, -variant);
-  put(x - .67 * size, 2.62 * size, z - .25, 1.54 * size, 1.63 * size, 1.50 * size, colors[(variant + 1) % colors.length], 'leaf', true);
+  const colors = [0xc7df9e,0x99ba83,0xffe7a4,0x91b386,0xd7dba0];
+  const width = size*(.8+variant*.074);
+  put(x,.18,z,width,size,width,0x59432d,'wood',true,variant);
+  put(x,.18,z,width,size,width,colors[variant%5],'leaf',true,variant,'leaves');
   put(x, .24, z, 1.75 * size, .27, 1.75 * size, 0xb5aa8e);
   put(x, .38, z, 1.48 * size, .045, 1.48 * size, 0x717b53);
 }
@@ -439,7 +438,9 @@ export function createCity(scene, world, maps = {}) {
   maps.houseColor.flipY = false;
   const home = new THREE.MeshStandardMaterial({map:maps.houseColor,roughness:.81,side:THREE.DoubleSide});
   resources.push(home);
-  const materials = { ...surfaces, facade, home };
+  const leaves = foliage(maps.oakColor);
+  resources.push(leaves);
+  const materials = { ...surfaces, facade, home, leaves };
   for (const [key,src] of Object.entries({brick:'red_brick_03',stone:'sandstone_blocks_08',brown:'brown_brick_02'})) {
     const wall = concreteMaterial({concreteColor:maps[src+'Color']});
     materials[key] = wall;

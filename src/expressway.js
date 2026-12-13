@@ -1,3 +1,4 @@
+import { treeShapes, foliage } from './trees.js';
 import * as THREE from 'three';
 import { highwayLength, highwayPoint, highwayShoulder, medianWidth } from './expressway-route.js';
 import { outdoorLight } from './lighting.js';
@@ -107,8 +108,8 @@ function road(layer, maps) {
   }
 }
 
-function scenery(layer) {
-  const parts = { box: [], leaf: [], trunk: [] };
+function scenery(layer,maps) {
+  const parts = { box: [], leaf: [], wood: [], trunk: [] };
   const random = seed => {
     const value = Math.sin(seed * 84.13 + 16.89) * 43758.5453;
     return value - Math.floor(value);
@@ -130,10 +131,9 @@ function scenery(layer) {
     const offset = (segment % 2 ? -1 : 1) * (20.5 + Math.pow(random(segment * 3 + 1), 1.55) * 145);
     const height = 1.7 + random(segment * 5 + 19) * 2.45;
     const base = ground(distance, offset);
-    const colors = [0x556642, 0x72794a, 0x666d43, 0x697e4c, 0x82864e];
-    add('trunk', distance, offset, base + height * .44, .13, height * .94, .13, 0x665e48);
-    add('leaf', distance, offset, base + height, height * 1.02, height * .67, height * .82, colors[segment % 5], random(segment));
-    add('leaf', distance - height * .25, offset + height * .27, base + height * .91, height * .65, height * .51, height * .62, colors[(segment + 2) % 5], random(segment + 2));
+    const scale = height*.31;
+    add('wood',distance,offset,base,scale,scale,scale,0x63452c,segment);
+    add('leaf',distance,offset,base,scale,scale,scale,segment%2 ? 0xb5c792 : 0xded599,segment);
   }
   for (const distance of [1.1, highwayLength - 1.1]) {
     for (let post = -12.5; post <= 12.5; post += .86) {
@@ -150,11 +150,11 @@ function scenery(layer) {
   }
 
   const mat = new THREE.MeshStandardMaterial({ roughness: .94 });
-  const shapes = { box: new THREE.BoxGeometry(1, 1, 1), trunk: new THREE.CylinderGeometry(.42, .58, 1, 7), leaf: new THREE.IcosahedronGeometry(.69, 2) };
+  const shapes = { box: new THREE.BoxGeometry(1, 1, 1), trunk: new THREE.CylinderGeometry(.42, .58, 1, 7), ...treeShapes() };
   const stamp = new THREE.Object3D();
   const color = new THREE.Color();
   for (const [shape, entries] of Object.entries(parts)) {
-    const instances = new THREE.InstancedMesh(shapes[shape], mat, entries.length);
+    const instances = new THREE.InstancedMesh(shapes[shape], shape==='leaf' ? foliage(maps.oakColor) : mat, entries.length);
     for (const [index, [x, y, z, sx, sy, sz, tint, angle]] of entries.entries()) {
       stamp.position.set(x, y, z);
       stamp.scale.set(sx, sy, sz);
@@ -210,7 +210,7 @@ export function createExpressway(scene, world, maps) {
   scene.add(layer);
   fields(layer);
   road(layer, maps);
-  scenery(layer);
+  scenery(layer,maps);
   sign(layer, 167, 'समृद्धी महामार्ग', 'SAMRUDDHI   ·   ME-2');
   sign(layer, 352, 'ME-2   EAST', 'NAGPUR   ↑');
   return {
