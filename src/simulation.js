@@ -1,4 +1,4 @@
-import { clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, TOP_SPEED, VEHICLES, WORLDS } from './content.js';
+import { clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, VEHICLES, WORLDS } from './content.js';
 import { highwayLength, highwayPoint, highwayPosition, highwayShoulder, medianWidth } from './expressway-route.js';
 
 const colorCycle = [0xbc7354, 0x6e99ac, 0xdcc29b, 0xa1a99a, 0xab674b, 0x657f76, 0xd2c5a9, 0xb88c4e];
@@ -119,6 +119,8 @@ export class Simulation {
     this.world = WORLDS[world];
     this.vehicleId = vehicle;
     this.vehicle = VEHICLES[vehicle];
+    this.top = this.vehicle.top;
+    this.impact = 0;
     this.mission = getMission(world, mode, id);
     this.state = 'ready';
     this.seconds = 0;
@@ -132,7 +134,7 @@ export class Simulation {
     this.gear = 'N';
     this.rpm = 850;
     this.braking = false;
-    Object.assign(this.car, this.mission.spawn, { speed: 0, steer: 0, acceleration: 0 });
+    Object.assign(this.car, this.mission.spawn, { speed: 0, slip: 0, steer: 0, acceleration: 0 });
     for (const [index, driver] of this.traffic.entries()) {
       if (this.world.expressway) {
         const [lane, flow, progress, cruise] = highwayDrivers[index];
@@ -225,8 +227,10 @@ export class Simulation {
   }
 
   collide(reason, speed) {
-    this.car.speed = 0;
+    this.car.speed *= speed > 4 ? -.23 : 0;
+    this.car.slip *= -.18;
     if (this.cooldown > 0 || speed < .9) return;
+    this.impact = Math.min(1, speed / 24);
     this.cooldown = 1.35;
     if (this.mode !== 'free') this.health--;
     if (!this.health) {
@@ -250,11 +254,12 @@ export class Simulation {
       return;
     }
     this.cooldown = Math.max(0, this.cooldown - dt);
+    this.impact *= Math.exp(-dt * 6);
     this.moveTraffic(dt);
     const { car } = this;
     const spec = this.vehicle;
     const priorSpeed = car.speed;
-    const speedLimit = !this.world.expressway && roadDistance(car.x, car.z) > ROAD ? 8 : TOP_SPEED;
+    const speedLimit = !this.world.expressway && roadDistance(car.x, car.z) > ROAD ? 8 : this.top / 3.6;
     const { accelerate, brake, hardBrake, left, right } = input;
     this.braking = hardBrake || brake && car.speed > .25 || accelerate && car.speed < -.25;
 
@@ -264,7 +269,7 @@ export class Simulation {
       const change = car.speed > .2 ? 13.5 : 3.7;
       car.speed = Math.max(-6.2, car.speed - change * dt);
     } else if (accelerate && !brake) {
-      const thrust = car.speed < -.3 ? 12 : 7.7 * spec.power * (1 - .63 * clamp(car.speed / speedLimit, 0, 1));
+      const thrust = car.speed < -.3 ? 12 : 8.6 * spec.power * (1 - .63 * clamp(car.speed / speedLimit, 0, 1));
       car.speed += thrust * dt;
       if (car.speed > speedLimit) car.speed = Math.max(speedLimit, car.speed - 11 * dt);
     } else {
@@ -273,13 +278,19 @@ export class Simulation {
     }
 
     const turn = Number(right) - Number(left);
-    const maxSteer = spec.agility * lerp(.58, .17, clamp(Math.abs(car.speed) / TOP_SPEED, 0, 1));
+    const maxSteer = spec.agility * lerp(.58, .17, clamp(Math.abs(car.speed) / 25, 0, 1));
     car.steer = lerp(car.steer, turn * maxSteer, 1 - Math.exp(-dt * 8));
     this.gear = car.speed < -.14 ? 'R' : car.speed > .14 || accelerate ? 'D' : 'N';
 
-    const angle = car.angle + car.speed * Math.tan(car.steer) / spec.wheelbase * dt;
-    const x = car.x + Math.sin(angle) * car.speed * dt;
-    const z = car.z - Math.cos(angle) * car.speed * dt;
+    // Limit lateral acceleration at speed and retain sideways momentum as grip recovers.
+    const velocity = Math.abs(car.speed);
+    const yawLimit = Math.min(1.85, 24 / Math.max(1, velocity));
+    const yaw = clamp(car.speed * Math.tan(car.steer) / spec.wheelbase, -yawLimit, yawLimit);
+    const angle = car.angle + yaw * dt;
+    const grip = hardBrake ? 2.1 : speedLimit === 8 ? 5 : spec.grip;
+    car.slip = (car.slip - car.speed * yaw * dt) * Math.exp(-grip * dt);
+    const x = car.x + (Math.sin(angle) * car.speed + Math.cos(angle) * car.slip) * dt;
+    const z = car.z + (-Math.cos(angle) * car.speed + Math.sin(angle) * car.slip) * dt;
     const obstacle = this.world.expressway ? expresswayObstacle(x, z, angle, spec)
       : blocked(x, z, angle, this.solids, this.world.bounds, spec);
     const pose = { x, z, angle };
@@ -290,7 +301,8 @@ export class Simulation {
       return Math.hypot(x - driver.x, z - driver.z) <= oldGap;
     });
     if (obstacle || vehicle) {
-      this.collide(obstacle || 'Traffic collision', Math.max(Math.abs(car.speed), vehicle?.speed ?? 0));
+      this.collide(obstacle || 'Traffic collision', Math.hypot(car.speed - (vehicle ? vehicle.speed * Math.cos(vehicle.angle - angle) : 0),
+        car.slip - (vehicle ? vehicle.speed * Math.sin(vehicle.angle - angle) : 0)));
     } else {
       this.meters += Math.hypot(car.x - x, car.z - z);
       car.x = x;
@@ -300,7 +312,7 @@ export class Simulation {
 
     car.acceleration = clamp((car.speed - priorSpeed) / dt, -22, 12);
     const speed = Math.abs(car.speed);
-    const ratio = speed < 5.9 ? 655 : speed < 11.6 ? 403 : speed < 18.2 ? 271 : 208;
+    const ratio = speed < 5.9 ? 655 : speed < 11.6 ? 403 : speed < 18.2 ? 271 : speed < 26 ? 208 : speed < 38 ? 137 : speed < 52 ? 99 : 67;
     const engineRpm = clamp(850 + speed * ratio + (accelerate ? 350 : 0), 850, 6400);
     this.rpm = lerp(this.rpm, engineRpm, 1 - Math.exp(-dt * 8));
 

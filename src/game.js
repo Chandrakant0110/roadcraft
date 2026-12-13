@@ -323,6 +323,19 @@ function setup() {
     for (const action of Object.keys(input)) input[action] = false;
   }
 
+  const limit = byId('limit');
+  const tunes = new Map();
+  function applyTune() {
+    sim.top = limit.valueAsNumber;
+    byId('tune-value').textContent = sim.top + ' km/h';
+  }
+  limit.oninput = () => {
+    applyTune();
+    tunes.set(sim.vehicleId, sim.top);
+    try { localStorage.setItem('roadcraft.top.' + sim.vehicleId, limit.value); } catch {}
+  };
+  limit.onchange = () => limit.blur();
+
   function reset(mode = sim.mode, world = sim.worldId, vehicle = sim.vehicleId) {
     if (!supportsMode(world, mode)) mode = 'drive';
     sim.reset(mode, selectedMissions[mode], world, vehicle);
@@ -338,6 +351,10 @@ function setup() {
     elevation = groundHeight(sim.world, sim.car.x, sim.car.z);
     ui.world.value = world;
     ui.vehicle.value = vehicle;
+    let saved = tunes.get(vehicle);
+    try { saved ??= Number(localStorage.getItem('roadcraft.top.' + vehicle)); } catch {}
+    limit.value = saved || sim.vehicle.top;
+    applyTune();
     ui.mapCredit.hidden = !sim.world.expressway;
     setText(ui.mapHeading, sim.world.expressway ? 'ME-2' : 'N');
     const showPicker = mode !== 'free';
@@ -487,7 +504,7 @@ function setup() {
 
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const selecting = event.target instanceof HTMLSelectElement;
+    const selecting = event.target instanceof HTMLSelectElement || event.target === limit;
     if (selecting && (event.code.startsWith('Arrow') || event.code === 'Space')) return;
     const action = keyBindings[event.code];
     if (action) {
@@ -580,6 +597,10 @@ function setup() {
     const blend = snap || reducedMotion.matches ? 1 : 1 - Math.exp(-dt * (view === 1 ? 15 : 8));
     camera.position.lerp(position, blend);
     cameraFocus.lerp(lookingAt, blend);
+    if (!reducedMotion.matches && sim.impact > .01) {
+      camera.position.y += sim.impact * .27 * Math.sin(sim.seconds * 85);
+      camera.position.x += sim.impact * .16 * Math.cos(sim.seconds * 67);
+    }
     camera.lookAt(cameraFocus);
     snap = false;
   }

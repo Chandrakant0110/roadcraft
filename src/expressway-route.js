@@ -1,4 +1,4 @@
-import road from '../assets/map/samruddhi.json';
+import road from '../assets/map/samruddhi.json' with { type: 'json' };
 
 const [longitude, latitude] = road.geometry.coordinates[0];
 const eastScale = 111320 * Math.cos(latitude * Math.PI / 180);

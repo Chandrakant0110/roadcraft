@@ -217,3 +217,7 @@ select:focus-visible { outline: 2px solid #418751; outline-offset: 2px; }
 .asset-credits summary { width: fit-content; font-weight: 700; cursor: pointer; }
 .asset-credits p { margin: 7px 0 0; line-height: 1.55; }
 .asset-credits a { color: #365b48; text-underline-offset: 2px; }
+
+.tune { display:flex; justify-content:space-between; margin-top:12px; font-size:.86rem; }
+.tune output { color:var(--lime); font-family:var(--mono); }
+#limit { width:100%; accent-color:var(--lime); margin:6px 0 0; cursor:pointer; }
