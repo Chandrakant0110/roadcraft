@@ -1,0 +1,20 @@
+# Roadcraft changelog
+
+## 2.1.0 · Samruddhi ME-2
+
+- Added a 1.8 km playable adaptation of the Samruddhi Mahamarg alignment from OpenStreetMap. It has left-hand traffic, three lanes per carriageway, two checkpoint gates, lane-change practice, a time trial, and Free Roam.
+- Added three detailed selectable car models with animated wheels, suspension, brake lights, and local reflections.
+- Added photo-scanned asphalt and concrete materials.
+- Sharpened sun shadows near contact and softened their edges farther from the caster.
+- Focus the dashboard on the driving view after starting or resuming so the hard-brake shortcut works immediately.
+
+## 2.0.0 · City Circuit
+
+- Added Harborfront, three selectable cars, stronger direct sunlight, and local car reflections.
+- Added delivery, timed checkpoint, and reverse-parking challenges.
+- Added an RPM meter and suspension movement.
+
+## 1.0.0 · First playable build
+
+- Added Downtown with checkpoint driving, precision parking, and Free Roam.
+- Added keyboard and touch driving, three camera views, and fullscreen play.
