@@ -1,6 +1,12 @@
 # Roadcraft changelog
 
-## Unreleased · Willow Park and traffic
+## Unreleased · Driving controls and street life
+
+- Moved the drive setup and settings into the main and pause menu. Added an analog touch wheel, larger pedals and a portrait camera offset.
+- Mixed RPM-driven engine layers, road noise, skid sounds and collision cues with an adjustable master volume.
+- Replaced simplified trees with branched oak geometry and textured leaves on all maps. Added pedestrian impacts, falls and recovery.
+
+### Willow Park and traffic
 
 - Added Willow Park, expanded Downtown, textured buildings, photographic skies, animated pedestrians, drivers, pedestrian crossings and breakable wooden barriers.
 - Added Orsini Furia and twelve playable traffic designs for a total of sixteen vehicles. Each has independent tuning from 80 to 320 km/h.

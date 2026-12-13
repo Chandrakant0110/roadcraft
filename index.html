@@ -13,48 +13,9 @@
   <script defer src="game.bundle.js"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to the game</a>
-  <header class="topbar">
-    <a class="brand" href="./index.html" aria-label="Roadcraft home">
-      <span class="brand-icon" aria-hidden="true"><i></i></span>
-      <span>ROADCRAFT</span>
-    </a>
-    <div class="tools">
-      <button id="sound" class="utility" type="button" aria-label="Engine sound" aria-pressed="false">
-        <span class="speaker" aria-hidden="true"></span><span id="sound-label">Sound off</span>
-      </button>
-      <button id="fullscreen" class="utility" type="button" aria-label="Play fullscreen" aria-pressed="false">
-        <span class="expand" aria-hidden="true"></span><span>Fullscreen</span>
-      </button>
-    </div>
-  </header>
-
-  <main id="main" class="shell">
-    <div class="page-title">
-      <h1>City Circuit</h1>
-      <div class="drive-setup" aria-label="Drive setup">
-        <label><span>World</span>
-          <select id="world">
-            <option value="downtown">Downtown</option>
-            <option value="willow">Willow Park</option>
-            <option value="harbor">Harborfront</option>
-            <option value="samruddhi">Samruddhi ME-2</option>
-          </select>
-        </label>
-        <label><span>Car</span>
-          <select id="vehicle">
-            <option value="hatch">Metro Hatch</option>
-            <option value="sedan">Apex Sedan</option>
-            <option value="suv">Ridge SUV</option>
-          </select>
-        </label>
-      </div>
-    </div>
-
-    <div class="layout">
-      <section class="drive" aria-label="Driving view">
-        <div id="viewport" class="viewport" tabindex="-1">
-          <div id="scene" class="scene" aria-hidden="true"></div>
+  <main id="main">
+    <div id="viewport" class="viewport in-menu" tabindex="-1">
+      <div id="scene" class="scene" aria-hidden="true"></div>
 
           <div class="speed" aria-label="Speedometer">
             <div id="speed" class="speed-number">0</div>
@@ -73,49 +34,46 @@
 
           <div id="banner" class="banner" hidden></div>
           <div id="target-info" class="target-info" aria-hidden="true" hidden><span id="target-arrow">↑</span><span id="target-distance"></span></div>
-          <div id="paused" class="screen-message" hidden>
-            <div>
-              <p>Paused</p>
-              <button id="resume" class="action" type="button">Resume drive</button>
-            </div>
-          </div>
 
-          <div class="view-actions">
-            <button id="camera" class="view-button" type="button" aria-label="Change camera, chase view">
-              <span class="camera-icon" aria-hidden="true"></span><span id="camera-label">Chase view</span><kbd>C</kbd>
-            </button>
-            <button id="view-pause" class="view-button" type="button" aria-label="Pause drive" hidden>
-              <span class="pause-icon" aria-hidden="true"></span>
-            </button>
-            <button id="view-replay" class="view-button" type="button" hidden>Play again</button>
-            <button id="exit-fullscreen" class="view-button" type="button" hidden>Exit fullscreen</button>
-          </div>
-
-          <div class="touch-controls" aria-label="Touch driving controls">
-            <div>
-              <button type="button" data-input="left" aria-label="Steer left">←</button>
-              <button type="button" data-input="right" aria-label="Steer right">→</button>
-            </div>
-            <div>
-              <button type="button" data-input="hardBrake" aria-label="Hard brake">Stop</button>
-              <button type="button" data-input="brake" aria-label="Brake or reverse">Brake</button>
-              <button type="button" data-input="accelerate" aria-label="Accelerate">Gas</button>
-            </div>
-          </div>
-          <div id="render-error" class="screen-message" hidden>
-            <div><p>3D graphics unavailable</p><span>Open Roadcraft in a browser with WebGL 2 enabled.</span></div>
-          </div>
+      <button id="view-pause" class="view-button" type="button" aria-label="Open main menu"><span class="pause-icon"></span> Menu</button>
+      <div class="touch-controls">
+        <div id="wheel" role="slider" aria-label="Steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <defs><linearGradient id="rim" x2="0" y2="1"><stop stop-color="#526261"/><stop offset=".45" stop-color="#142024"/><stop offset="1" stop-color="#354345"/></linearGradient></defs>
+            <path d="M16 80 L78 88 Q100 77 122 88 L184 80 L184 105 L125 116 L110 181 H90 L75 116 L16 105Z" fill="url(#rim)" stroke="#93a19b" stroke-width="2"/>
+            <circle cx="100" cy="100" r="84" fill="none" stroke="#10191a" stroke-width="29"/>
+            <circle cx="100" cy="100" r="84" fill="none" stroke="url(#rim)" stroke-width="23"/>
+            <circle cx="100" cy="100" r="96" fill="none" stroke="#cbd9d3" stroke-opacity=".58" stroke-width="2"/>
+            <path d="M94 3 H106 V29 H94Z" fill="#d3ef87"/>
+            <circle cx="100" cy="100" r="32" fill="#182526" stroke="#aab5ae" stroke-width="3"/>
+            <path d="M96 88 L87 112 M112 88 L103 112" stroke="#d3ef87" stroke-width="5"/>
+          </svg>
         </div>
-
-        <div class="route">
-          <div class="route-title"><span class="route-icon" aria-hidden="true"></span><span id="route-label">Checkpoints</span></div>
-          <progress id="progress" max="2" value="0" aria-labelledby="route-label"></progress>
-          <strong id="route-value">0 / 2</strong>
+        <div class="pedals">
+          <button type="button" data-input="hardBrake" aria-label="Hard brake">STOP</button>
+          <button type="button" data-input="brake" aria-label="Brake or reverse">BRAKE</button>
+          <button type="button" data-input="accelerate" aria-label="Accelerate">GAS</button>
         </div>
-      </section>
-
-      <aside class="deck" aria-label="Mission and controls">
-        <section class="mission" aria-labelledby="missions-label">
+      </div>
+      <aside id="menu" aria-label="Main menu">
+        <div class="menu-head"><div class="brand"><span class="brand-icon"><i></i></span> ROADCRAFT</div><span id="menu-state">MAIN MENU</span></div>
+        <div class="drive-setup" aria-label="Drive setup">
+        <label><span>World</span>
+          <select id="world">
+            <option value="downtown">Downtown</option>
+            <option value="willow">Willow Park</option>
+            <option value="harbor">Harborfront</option>
+            <option value="samruddhi">Samruddhi ME-2</option>
+          </select>
+        </label>
+        <label><span>Car</span>
+          <select id="vehicle">
+            <option value="hatch">Metro Hatch</option>
+            <option value="sedan">Apex Sedan</option>
+            <option value="suv">Ridge SUV</option>
+          </select>
+        </label>
+      </div><section class="mission" aria-labelledby="missions-label">
           <h2 id="missions-label" class="section-label">Choose a mode</h2>
           <div class="modes" role="group" aria-label="Driving mode">
             <button type="button" data-mode="drive" aria-pressed="true">Drive</button>
@@ -143,7 +101,29 @@
           </div>
         </section>
 
-        <section class="controls" aria-labelledby="controls-label">
+
+        <details id="settings">
+          <summary>Settings &amp; controls</summary>
+          <div class="tools">
+      <button id="sound" class="utility" type="button" aria-label="Engine sound" aria-pressed="true">
+        <span class="speaker" aria-hidden="true"></span><span id="sound-label">Sound on</span>
+      </button>
+      <button id="fullscreen" class="utility" type="button" aria-label="Play fullscreen" aria-pressed="false">
+        <span class="expand" aria-hidden="true"></span><span>Fullscreen</span>
+      </button>
+    </div>
+
+          <label class="tune" for="volume">Volume <output id="level"></output></label>
+          <input type="range" id="volume" min="0" max="100" value="80">
+          <div class="options">
+            <button id="camera" class="view-button" type="button" aria-label="Change camera, chase view">
+              <span class="camera-icon" aria-hidden="true"></span><span id="camera-label">Chase view</span><kbd>C</kbd>
+            </button>
+            <button id="exit-fullscreen" class="view-button" type="button" hidden>Exit fullscreen</button>
+            <label><input type="checkbox" id="show-fps" checked> FPS</label>
+            <label><input type="checkbox" id="show-map"> Map</label>
+          </div>
+          <section class="controls" aria-labelledby="controls-label">
           <h2 id="controls-label" class="section-label">Controls</h2>
           <div class="key-guide">
             <div><span>Steer</span><span><kbd>A</kbd><kbd>D</kbd></span></div>
@@ -152,18 +132,29 @@
             <div><span>Hard brake</span><span><kbd>Space</kbd></span></div>
           </div>
           <p class="keyboard-note">Arrow keys also steer. <kbd>Esc</kbd> pauses.</p>
-          <p class="touch-note">Hold the on-screen arrows to steer. Hold Gas to move. Brake reverses once the car stops.</p>
+          <p class="touch-note">Turn the wheel and hold Gas together. Release to center. Hold Brake for reverse or use Stop to brake without reversing.</p>
         </section>
-      </aside>
-    </div>
-    <details class="asset-credits">
+      <details class="asset-credits">
       <summary>Asset credits</summary>
       <p>Surface scans from <a href="https://polyhaven.com/a/clean_asphalt">Poly Haven</a> under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
       <p>Oak foliage by Daniel Greenheck (<a href="assets/EZ-TREE-LICENSE.txt">MIT</a>) · Houses by Kenney (CC0) · Vehicles by Patrick Sun (<a href="src/furia/LICENSE">MIT</a>) · Brick, stone and timber by Poly Haven (CC0). <a href="ASSET-CREDITS.md">Full credits</a></p>
       <p>“Hot Hatchback”, “Sport Sedan”, and “Luxury SUV” by <a href="https://vinish.dev/free-3d-models/realistic-cars">vinish.dev</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Resized, recolored, and rigged for Roadcraft.</p>
       <p>Samruddhi route data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>.</p>
     </details>
-    <p id="announcement" class="sr-only" role="status"></p>
+
+        </details>
+        <div class="route">
+          <div class="route-title"><span class="route-icon" aria-hidden="true"></span><span id="route-label">Checkpoints</span></div>
+          <progress id="progress" max="2" value="0" aria-labelledby="route-label"></progress>
+          <strong id="route-value">0 / 2</strong>
+        </div>
+
+      </aside>
+      <div id="render-error" class="screen-message" hidden>
+            <div><p>3D graphics unavailable</p><span>Open Roadcraft in a browser with WebGL 2 enabled.</span></div>
+          </div>
+      <p id="announcement" class="sr-only" role="status"></p>
+    </div>
   </main>
 </body>
 </html>

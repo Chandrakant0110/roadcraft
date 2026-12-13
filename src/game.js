@@ -1,3 +1,5 @@
+import { makeAudio } from './audio.js';
+import { steeringWheel } from './wheel.js';
 import { streetLife } from './street-life.js';
 import * as THREE from 'three';
 import { createCity, createMarkers } from './city.js';
@@ -14,9 +16,9 @@ const byId = id => document.getElementById(id);
 const ui = Object.fromEntries([
   'announcement', 'banner', 'camera', 'camera-label', 'exit-fullscreen', 'fullscreen', 'gear',
   'health', 'health-label', 'map', 'map-credit', 'map-heading', 'mission', 'mission-description', 'mission-name', 'mission-picker', 'mission-status',
-  'paused', 'progress', 'render-error', 'restart', 'resume', 'route-label', 'route-value',
+  'progress', 'render-error', 'restart', 'route-label', 'route-value',
   'rpm', 'scene', 'sound', 'sound-label', 'speed', 'start', 'target-arrow', 'target-distance', 'target-info',
-  'time', 'timer-label', 'vehicle', 'view-pause', 'view-replay', 'viewport', 'world',
+  'time', 'timer-label', 'vehicle', 'view-pause', 'viewport', 'world',
 ].map(id => [id.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), byId(id)]));
 const modeButtons = Array.from(document.querySelectorAll('[data-mode]'));
 const drivingButtons = Array.from(document.querySelectorAll('[data-input]'));
@@ -29,67 +31,6 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const primaryTouch = window.matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch-primary', primaryTouch);
 document.body.classList.toggle('touch-enabled', primaryTouch || navigator.maxTouchPoints > 0);
-
-function makeAudio() {
-  let context;
-  let engine;
-  let harmonic;
-  let volume;
-  let active = false;
-  return {
-    async toggle() {
-      const AudioContext = window.AudioContext ?? window.webkitAudioContext;
-      if (!AudioContext) return false;
-      if (!context) {
-        context = new AudioContext();
-        engine = context.createOscillator();
-        harmonic = context.createOscillator();
-        const filter = context.createBiquadFilter();
-        volume = context.createGain();
-        engine.type = 'triangle';
-        harmonic.type = 'sawtooth';
-        filter.type = 'lowpass';
-        filter.frequency.value = 165;
-        volume.gain.value = 0;
-        engine.connect(filter);
-        harmonic.connect(filter);
-        filter.connect(volume);
-        volume.connect(context.destination);
-        engine.start();
-        harmonic.start();
-      }
-      if (!active) await context.resume();
-      active = !active;
-      return active;
-    },
-    update(sim) {
-      if (!context) return;
-      const now = context.currentTime;
-      const speed = Math.abs(sim.car.speed);
-      engine.frequency.setTargetAtTime(23 + sim.rpm / 68, now, .13);
-      harmonic.frequency.setTargetAtTime(45 + sim.rpm / 35, now, .13);
-      volume.gain.setTargetAtTime(active && sim.state === 'running' ? .023 + speed * .001 : 0, now, .12);
-    },
-    cue(kind) {
-      if (!active || !kind) return;
-      const notes = kind === 'complete' ? [523, 659, 784] : kind === 'checkpoint' ? [523, 659] : [76];
-      notes.forEach((pitch, index) => {
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        const at = context.currentTime + index * .1;
-        oscillator.type = kind === 'crash' ? 'triangle' : 'sine';
-        oscillator.frequency.value = pitch;
-        gain.gain.setValueAtTime(.0001, at);
-        gain.gain.exponentialRampToValueAtTime(.09, at + .025);
-        gain.gain.exponentialRampToValueAtTime(.0001, at + .33);
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.start(at);
-        oscillator.stop(at + .35);
-      });
-    },
-  };
-}
 
 function drawMap(ctx, sim) {
   const { width, height } = ctx.canvas;
@@ -200,6 +141,32 @@ function setup() {
   let vehicleRequest = 0;
   const selectedMissions = { drive: 'checkpoint', park: 'park', free: 'free' };
   const audio = makeAudio();
+  const wheel = steeringWheel(byId('wheel'));
+  const menu = byId('menu');
+  const volume = byId('volume');
+  const showFps = byId('show-fps');
+  const showMap = byId('show-map');
+  let soundOn = true;
+  try {
+    const prefs=JSON.parse(localStorage.getItem('roadcraft.settings') || '{}');
+    soundOn=prefs.sound ?? true;
+    showMap.checked=prefs.map ?? false;
+    showFps.checked=prefs.fps ?? true;
+    volume.value=prefs.volume ?? 80;
+  } catch {}
+  function settings() {
+    ui.sound.setAttribute('aria-pressed',String(soundOn));
+    ui.soundLabel.textContent=soundOn ? 'Sound on' : 'Sound off';
+    byId('level').textContent=volume.value+'%';
+    audio.configure(soundOn,volume.valueAsNumber/100);
+    byId('fps').hidden=!showFps.checked;
+    ui.map.parentElement.hidden=!showMap.checked;
+    try { localStorage.setItem('roadcraft.settings',JSON.stringify({
+      sound:soundOn,volume:volume.value,map:showMap.checked,fps:showFps.checked,
+    })); } catch {}
+  }
+  settings();
+  for (const control of [volume,showMap,showFps]) control.oninput=settings;
   const map = ui.map.getContext('2d');
   const keys = new Set();
   const pointers = new Map();
@@ -253,6 +220,11 @@ function setup() {
     renderer.setSize(clientWidth, clientHeight, false);
     camera.aspect = clientWidth / clientHeight;
     camera.fov = camera.aspect < .9 ? 59 : 54;
+    // Lift the chase car clear of the pedals in portrait.
+    camera.clearViewOffset();
+    if (primaryTouch && camera.aspect<.95 && view===0) {
+      camera.setViewOffset(clientWidth,clientHeight,0,clientHeight*.15,clientWidth,clientHeight);
+    }
     camera.updateProjectionMatrix();
     needsRender = true;
   }
@@ -279,11 +251,16 @@ function setup() {
       setText(ui.start.lastElementChild, state === 'running' ? 'Ⅱ' : '→');
       setText(ui.missionStatus.lastElementChild, statuses[state]);
       ui.missionStatus.dataset.state = state;
-      ui.paused.hidden = state !== 'paused';
+      menu.hidden = state === 'running';
+      ui.viewport.classList.toggle('in-menu',!menu.hidden);
+      byId('menu-state').textContent=state==='ready' ? 'MAIN MENU' : statuses[state].toUpperCase();
+      if (state!=='running') {
+        clearInput();
+        menu.scrollTop=0;
+        audio.update(sim);
+      }
       ui.restart.hidden = state === 'ready';
       ui.viewPause.hidden = state !== 'running';
-      ui.viewReplay.hidden = state !== 'complete' && state !== 'failed';
-      setText(ui.viewReplay, state === 'failed' ? 'Try again' : 'Play again');
       wasState = state;
     }
 
@@ -319,6 +296,7 @@ function setup() {
   }
 
   function clearInput() {
+    wheel.reset();
     keys.clear();
     pointers.clear();
     for (const button of drivingButtons) button.classList.remove('held');
@@ -404,6 +382,7 @@ function setup() {
       clearInput();
     } else {
       if (sim.state === 'complete' || sim.state === 'failed') reset();
+      audio.start();
       sim.play();
     }
     updateHud();
@@ -411,6 +390,7 @@ function setup() {
 
   function cycleCamera() {
     view = (view + 1) % cameras.length;
+    resize();
     setText(ui.cameraLabel, cameras[view]);
     ui.camera.setAttribute('aria-label', 'Change camera, ' + cameras[view].toLowerCase());
     snap = true;
@@ -424,7 +404,8 @@ function setup() {
   function refreshFullscreen() {
     const expanded = isFullscreen();
     ui.fullscreen.setAttribute('aria-pressed', String(expanded));
-    ui.exitFullscreen.hidden = !expanded;
+    ui.exitFullscreen.hidden = true;
+    ui.fullscreen.lastElementChild.textContent=expanded ? 'Exit fullscreen' : 'Fullscreen';
     document.body.classList.toggle('game-expanded', expanded);
   }
 
@@ -471,17 +452,9 @@ function setup() {
     toggleDrive();
     if (sim.state === 'running') focusDrivingView();
   });
-  ui.resume.addEventListener('click', () => {
-    toggleDrive();
-    focusDrivingView();
-  });
   ui.viewPause.addEventListener('click', () => {
     toggleDrive();
-    ui.resume.focus({ preventScroll: true });
-  });
-  ui.viewReplay.addEventListener('click', () => {
-    toggleDrive();
-    focusDrivingView();
+    ui.start.focus({preventScroll:true});
   });
   ui.restart.addEventListener('click', () => {
     reset();
@@ -494,20 +467,20 @@ function setup() {
     ui.fullscreen.focus({ preventScroll: true });
   });
   document.addEventListener('fullscreenchange', refreshFullscreen);
-  ui.sound.addEventListener('click', async () => {
-    try {
-      const enabled = await audio.toggle();
-      ui.sound.setAttribute('aria-pressed', String(enabled));
-      setText(ui.soundLabel, enabled ? 'Sound on' : 'Sound off');
-    } catch {
-      notify('Engine sound unavailable');
+  ui.sound.onclick=()=>{
+    soundOn=!soundOn;
+    settings();
+    if (soundOn) {
+      audio.start();
+      audio.cue('checkpoint');
     }
-  });
+  };
 
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const selecting = event.target instanceof HTMLSelectElement || event.target === limit;
+    const selecting = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement;
     if (selecting && (event.code.startsWith('Arrow') || event.code === 'Space')) return;
+    if (!menu.hidden && event.code!=='Escape') return;
     const action = keyBindings[event.code];
     if (action) {
       if (event.code === 'Space' && event.target instanceof HTMLButtonElement
@@ -519,7 +492,7 @@ function setup() {
     }
     if (event.repeat || selecting) return;
     if (event.code === 'KeyC') cycleCamera();
-    if (event.code === 'KeyR') reset();
+    if (event.code === 'KeyR') { reset(); toggleDrive(); }
     if (event.code === 'Escape') {
       if (isFullscreen()) {
         event.preventDefault();
@@ -616,6 +589,7 @@ function setup() {
     const dt = clamp((now - previousFrame) / 1000, 0, .10);
     previousFrame = now;
     for (const action of Object.keys(input)) input[action] = false;
+    input.wheel = wheel.value();
     for (const key of keys) input[keyBindings[key]] = true;
     for (const action of pointers.values()) input[action] = true;
 
@@ -666,7 +640,7 @@ function setup() {
     }
     updateHud();
     if (now >= mapAt) {
-      drawMap(map, sim);
+      if (showMap.checked) drawMap(map, sim);
       audio.update(sim);
       mapAt = now + 68;
     }

@@ -326,7 +326,7 @@ export class Simulation {
       car.speed -= Math.sign(car.speed) * drag;
     }
 
-    const turn = Number(right) - Number(left);
+    const turn = clamp((input.wheel || 0) + Number(right) - Number(left), -1, 1);
     const maxSteer = spec.agility * Math.min(.58, Math.atan(32 * spec.wheelbase / Math.max(1, pace * pace)));
     car.steer = lerp(car.steer, turn * maxSteer, 1 - Math.exp(-dt * (turn ? 10 : 16)));
     this.gear = car.speed < -.14 ? 'R' : car.speed > .14 || accelerate ? 'D' : 'N';
