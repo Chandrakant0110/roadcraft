@@ -14,7 +14,7 @@ for(const id in VEHICLES){
   assert.equal(Math.round(sim.car.speed*3.6),VEHICLES[id].top);
   sim.update(.01,{...gas,right:true});
   assert(sim.car.slip<0);
-  sim.car.z=sim.world.bounds.top+2.5;
+  sim.car.z=sim.world.bounds.top+sim.vehicle.length/2+.1;
   sim.update(.01,gas);
   assert(sim.car.speed<0 && sim.impact>0);
 }

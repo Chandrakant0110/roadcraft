@@ -34,12 +34,16 @@ function loadEncodedModel(id) {
 
 export function loadVehicleAsset(id) {
   if (!loading.has(id)) {
-    loading.set(id, (id === 'furia' ? Promise.resolve().then(furia) : loadEncodedModel(id)).catch(error => {
+    loading.set(id, (id === 'furia' || VEHICLES[id].body ? Promise.resolve().then(() => furia(VEHICLES[id].body)) : loadEncodedModel(id)).catch(error => {
       loading.delete(id);
       throw error;
     }));
   }
   return loading.get(id);
+}
+
+export function makeTraffic(scene,id) {
+  return makeDetailedCar(scene,id,furia(VEHICLES[id].body,1),null);
 }
 
 function contactShadow(spec) {

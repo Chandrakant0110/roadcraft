@@ -1,3 +1,4 @@
+import { fleet } from './fleet.js';
 import { highwayPoint } from './expressway-route.js';
 
 export const BLOCK = 58;
@@ -8,6 +9,7 @@ export const VEHICLES = {
   hatch: { top: 165, grip: 9, name: 'Metro Hatch', color: 0x2a6556, length: 4.09, width: 2.01, wheelbase: 2.62, power: 1, agility: 1, height: 1.52 },
   sedan: { top: 245, grip: 10.5, name: 'Apex Sedan', color: 0x963a29, length: 4.65, width: 2.02, wheelbase: 2.84, power: 1.13, agility: 1.04, height: 1.36 },
   suv: { top: 195, grip: 7.8, name: 'Ridge SUV', color: 0x566b88, length: 4.62, width: 2.14, wheelbase: 2.79, power: .86, agility: .91, height: 1.83 },
+  ...fleet,
   furia: { name: 'Orsini Furia', top: 310, grip: 12, color: 0xff6019, length: 4.8, width: 2.04, wheelbase: 2.78, power: 1.65, agility: 1.08, height: 1.13 },
 };
 

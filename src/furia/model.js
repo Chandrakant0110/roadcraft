@@ -1,12 +1,17 @@
+import { buildCar } from './details.js';
+import { Geo } from './body.js';
 import * as THREE from 'three';
 import { buildSupercarV2 } from './supercar_v2.js';
 import { SUPERCAR_V2 } from './specs_v2.js';
 
 // Keep the original geometry in model space for Roadcraft's steering and suspension rig.
-export function furia() {
+export function furia(body, level = 2) {
   const model = new THREE.Group();
-  const car = buildSupercarV2(SUPERCAR_V2, 2);
+  const car = body ? buildCar(body,level) : buildSupercarV2(SUPERCAR_V2, 2);
   const palette = {
+    glass: { name:'Glass', transparent:true, opacity:.39, depthWrite:false, color:0x486079, metalness:.32, roughness:.18 },
+    trim: {color:0x1a1d24, roughness:.52},
+    dark: {color:0x090c11},
     paint: { name:'Paint', metalness:.43, roughness:.23 },
     tint: { name:'Glass', color:0x162534, metalness:.55, roughness:.15 },
     carbon: { color:0x232329, metalness:.32, roughness:.38 },
@@ -24,16 +29,23 @@ export function furia() {
     }));
     parent.add(new THREE.Mesh(geo.build(), materials.get(key)));
   }
-  for (const {parts} of [car, ...car.extras]) {
-    for (const [name,geo] of parts.map) add(model,geo,name.split(':').pop());
+  const batches = new Map();
+  for (const {parts} of [car, ...(car.extras ?? [])]) {
+    for (const [name,geo] of parts.map) {
+      const key = name.split(':').pop();
+      if (key === 'decal') continue;
+      if (!batches.has(key)) batches.set(key,new Geo());
+      batches.get(key).merge(geo);
+    }
   }
+  for (const [key,geo] of batches) add(model,geo,key);
   for (const {x,z,r,front} of car.anchors.wheels) {
     const wheel = new THREE.Group();
     wheel.name = 'Wheel_' + (front ? 'F' : 'R') + (x > 0 ? 'L' : 'R');
-    wheel.position.set(x,r,z);
+    wheel.position.set(x,r ?? body.wr,z);
     const hub = new THREE.Group();
     if (x < 0) hub.rotation.y = Math.PI;
-    const parts = front ? car.wheel : car.wheelR;
+    const parts = front ? car.wheel : (car.wheelR ?? car.wheel);
     add(hub,parts.tyre,'matte');
     add(hub,parts.rim,'metal');
     wheel.add(hub);

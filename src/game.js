@@ -7,7 +7,7 @@ import { highwayLength, highwayPoint, highwayPosition } from './expressway-route
 import { carReflections, enableSoftSunShadows } from './lighting.js';
 import { loadSurfaceMaps } from './surfaces.js';
 import { makeCar } from './car.js';
-import { loadVehicleAsset, makeDetailedCar } from './vehicle-assets.js';
+import { makeTraffic, loadVehicleAsset, makeDetailedCar } from './vehicle-assets.js';
 import { Simulation } from './simulation.js';
 
 const byId = id => document.getElementById(id);
@@ -217,7 +217,7 @@ function setup() {
   let stopFrames = false;
   let elevation = 0;
   const sim = new Simulation(city.solids, notify);
-  const trafficModels = sim.traffic.map(driver => makeCar(scene, 'hatch', driver.color));
+  const trafficModels = sim.traffic.map(driver => makeTraffic(scene, driver.id));
   ui.vehicle.replaceChildren(...Object.entries(VEHICLES).map(([id, spec]) => new Option(spec.name, id)));
 
   function addDetailedVehicle(id) {
@@ -462,7 +462,7 @@ function setup() {
     const vehicle = ui.vehicle.value;
     if (vehicle === sim.vehicleId) return;
     player.destroy();
-    player = makeCar(scene, vehicle === 'furia' ? 'sedan' : vehicle, VEHICLES[vehicle].color, reflections.texture);
+    player = makeCar(scene, VEHICLES[vehicle].body || vehicle === 'furia' ? 'sedan' : vehicle, VEHICLES[vehicle].color, reflections.texture);
     reset(sim.mode, sim.worldId, vehicle);
     addDetailedVehicle(vehicle);
   });

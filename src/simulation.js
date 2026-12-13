@@ -1,8 +1,8 @@
+import { fleet } from './fleet.js';
 import { BLOCK, clamp, getMission, lerp, MODE_MISSIONS, ROAD, roadDistance, VEHICLES, WORLDS } from './content.js';
 import { highwayLength, highwayPoint, highwayPosition, highwayShoulder, medianWidth } from './expressway-route.js';
 
-const colorCycle = [0xbc7354, 0x6e99ac, 0xdcc29b, 0xa1a99a, 0xab674b, 0x657f76, 0xd2c5a9, 0xb88c4e];
-const npc = VEHICLES.hatch;
+const types = Object.keys(fleet);
 const turnRadius = 3.45;
 const turnStart = -6;
 const turnEnd = turnStart + turnRadius * Math.PI / 2;
@@ -74,10 +74,10 @@ function expresswayObstacle(x, z, angle, car) {
   return '';
 }
 
-function contact(a, candidate, car, npcSize = npc) {
+function contact(a, candidate, car, npcSize = fleet[candidate.id]) {
   const dx = candidate.x - a.x;
   const dz = candidate.z - a.z;
-  if (Math.abs(dx) > 5 || Math.abs(dz) > 5) return false;
+  if (Math.abs(dx) > 6 || Math.abs(dz) > 6) return false;
   const sinA = Math.sin(a.angle);
   const cosA = Math.cos(a.angle);
   const sinB = Math.sin(candidate.angle);
@@ -105,7 +105,7 @@ export class Simulation {
     this.notify = notify;
     this.car = {};
     this.traffic = lanes.map(([axis, lane, direction, start, cruise], index) => ({
-      axis, lane, direction, start, cruise, color: colorCycle[index % colorCycle.length],
+      axis, lane, direction, start, cruise, id: types[index % types.length],
       initialAngle: axis === 'z' ? (direction < 0 ? 0 : Math.PI) : direction * Math.PI / 2,
     }));
     this.reset('drive', 'checkpoint', 'downtown', 'hatch');
@@ -214,14 +214,14 @@ export class Simulation {
       const driverSide = northSouth ? driver.x : driver.z;
       const gap = (along - driverAlong) * driver.direction;
       if (Math.abs(side - driverSide) < 1.88 && gap > -2.2 && gap < 15) {
-        target = Math.min(target, Math.max(0, (gap - 4.85) * 1.14));
+        target = Math.min(target, Math.max(0, (gap - (this.vehicle.length + fleet[driver.id].length)/2 - .8) * 1.14));
       }
       for (const other of this.traffic) {
         if (other === driver || !other.enabled || other.direction !== driver.direction) continue;
         if ((other.axis === 'z' || other.southbound) !== northSouth) continue;
         if (Math.abs((northSouth ? other.x : other.z) - driverSide) > 1.0) continue;
         const gapAhead = ((northSouth ? other.z : other.x) - driverAlong) * driver.direction;
-        if (gapAhead > 0 && gapAhead < 15) target = Math.min(target, Math.max(0, (gapAhead - 5.2) * 1.12));
+        if (gapAhead > 0 && gapAhead < 15) target = Math.min(target, Math.max(0, (gapAhead - (fleet[driver.id].length + fleet[other.id].length)/2 - .85) * 1.12));
       }
       driver.speed = lerp(driver.speed, target, 1 - Math.exp(-dt * (target < driver.speed ? 5.5 : 2)));
       driver.along += driver.speed * dt * driver.direction;
